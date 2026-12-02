@@ -72,7 +72,7 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
 
     // Notify manager / technical lead
     await IntegrationService.sendEmail({
-      to: process.env.SUPPORT_NOTIFICATION_EMAIL || 'support@enterprenex.solutions',
+      to: process.env.SUPPORT_NOTIFICATION_EMAIL || 'support@enterprenexsolution.com',
       subject: `[EDWMS Ticket] New ${category}: ${ticketNumber}`,
       template: 'TICKET_STATUS',
       data: { ticketNumber, title, category, requester: req.user?.name }

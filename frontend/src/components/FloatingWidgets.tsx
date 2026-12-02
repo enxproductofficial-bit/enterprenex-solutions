@@ -5,7 +5,7 @@ const WHATSAPP_NUMBER = '919226860060';
 const WHATSAPP_MSG = encodeURIComponent(
   'Hello Enterprenex Solutions,\n\nI would like to discuss my software project.\n\nPlease contact me.'
 );
-const EMAIL = 'contact@enterprenex.solutions';
+const EMAIL = 'contact@enterprenexsolution.com';
 
 export default function FloatingWidgets() {
   const [showScrollTop, setShowScrollTop] = useState(false);

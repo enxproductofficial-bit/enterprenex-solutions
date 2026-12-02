@@ -42,7 +42,7 @@ export const OFFICIAL_COMPANY_FAQS: FaqItem[] = [
   },
   {
     question: 'How can customers request a quotation or project estimate?',
-    answer: 'You can request a free consultation and project quote by filling out our online inquiry form on our Contact Page, emailing our architecture board at contact@enterprenex.solutions, or instantly connecting with our solutions team via WhatsApp at +91-9226860060. We provide detailed estimates within 24 business hours.',
+    answer: 'You can request a free consultation and project quote by filling out our online inquiry form on our Contact Page, emailing our architecture board at contact@enterprenexsolution.com, or instantly connecting with our solutions team via WhatsApp at +91-9226860060. We provide detailed estimates within 24 business hours.',
     category: 'Sales'
   }
 ];

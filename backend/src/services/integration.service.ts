@@ -50,8 +50,8 @@ export class IntegrationService {
         }
       });
 
-      const fromAddress = process.env.SMTP_FROM || `"Enterprenex Solutions" <contact@enterprenex.solutions>`;
-      const replyToAddress = process.env.SMTP_REPLY_TO || 'contact@enterprenex.solutions';
+      const fromAddress = process.env.SMTP_FROM || `"Enterprenex Solutions" <contact@enterprenexsolution.com>`;
+      const replyToAddress = process.env.SMTP_REPLY_TO || 'contact@enterprenexsolution.com';
 
       const info = await transporter.sendMail({
         from: fromAddress,

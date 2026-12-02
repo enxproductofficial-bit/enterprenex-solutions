@@ -62,7 +62,7 @@ export const sendOfferLetterEmail = async (
     const transporter = await getTransporter();
 
     const mailOptions = {
-      from: '"Enterprenex HR Operations" <hr@enterprenex.solutions>',
+      from: '"Enterprenex HR Operations" <hr@enterprenexsolution.com>',
       to: offerLetter.employeeEmail,
       subject: `Offer of Employment: ${offerLetter.designation} at Enterprenex Solutions [Ref: ${offerLetter.offerLetterNo}]`,
       html: `
@@ -133,7 +133,7 @@ export const sendAccountCredentialsEmail = async (
     const transporter = await getTransporter();
 
     const mailOptions = {
-      from: '"Enterprenex Security & Access" <security@enterprenex.solutions>',
+      from: '"Enterprenex Security & Access" <security@enterprenexsolution.com>',
       to: employee.email,
       subject: `Your EWMS Portal Login Credentials - Enterprenex Solutions`,
       html: `
@@ -205,7 +205,7 @@ export const sendAdminPasswordResetEmail = async (params: {
     const transporter = await getTransporter();
 
     const mailOptions = {
-      from: '"Enterprenex Corporate Security" <security@enterprenex.solutions>',
+      from: '"Enterprenex Corporate Security" <security@enterprenexsolution.com>',
       to: targetRecoveryEmail,
       subject: `[EWMS Security] Password Reset Request: ${adminRole} (${adminEmail})`,
       html: `
@@ -267,7 +267,7 @@ export const sendAdminPasswordResetEmail = async (params: {
 
             <p style="font-size: 12px; color: #94a3b8; margin: 0; text-align: center;">
               Enterprenex Solutions Pvt Ltd • Enterprise Workforce Governance<br>
-              Official Inquiries: <a href="mailto:contact@enterprenex.solutions" style="color: #64748b;">contact@enterprenex.solutions</a>
+              Official Inquiries: <a href="mailto:contact@enterprenexsolution.com" style="color: #64748b;">contact@enterprenexsolution.com</a>
             </p>
           </div>
         </div>

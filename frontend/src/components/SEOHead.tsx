@@ -41,7 +41,7 @@ export const ENTERPRENEX_ORGANIZATION_SCHEMA = {
   logo: `${BASE_URL}/favicon.svg`,
   image: `${BASE_URL}/android-chrome-512x512.png`,
   description: 'Enterprise software development, artificial intelligence systems, custom web/mobile platforms, and digital workforce transformation.',
-  email: 'contact@enterprenex.solutions',
+  email: 'contact@enterprenexsolution.com',
   telephone: '+91-9226860060',
   address: {
     '@type': 'PostalAddress',

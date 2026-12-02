@@ -514,7 +514,7 @@ export default function VerificationPage() {
                       : 'Please verify the Certificate ID carefully. If this certificate was issued recently, it may take up to 24 business hours to reflect in the registry.'}
                   </p>
                   <a
-                    href="mailto:contact@enterprenex.solutions"
+                    href="mailto:contact@enterprenexsolution.com"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -525,7 +525,7 @@ export default function VerificationPage() {
                       textDecoration: 'none'
                     }}
                   >
-                    Contact Official HR Support at contact@enterprenex.solutions →
+                    Contact Official HR Support at contact@enterprenexsolution.com →
                   </a>
                 </div>
               )}
@@ -562,7 +562,7 @@ export default function VerificationPage() {
               Need Dedicated HR Verification?
             </div>
             <p style={{ fontSize: '0.88rem', color: '#94a3b8', lineHeight: 1.6, margin: 0 }}>
-              For custom verification letters on official company letterhead, write to <a href="mailto:contact@enterprenex.solutions" style={{ color: 'var(--primary, #1070C8)', textDecoration: 'none', fontWeight: 600 }}>contact@enterprenex.solutions</a> with the Candidate ID.
+              For custom verification letters on official company letterhead, write to <a href="mailto:contact@enterprenexsolution.com" style={{ color: 'var(--primary, #1070C8)', textDecoration: 'none', fontWeight: 600 }}>contact@enterprenexsolution.com</a> with the Candidate ID.
             </p>
           </div>
 

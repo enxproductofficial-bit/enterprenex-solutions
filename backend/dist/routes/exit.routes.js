@@ -41,7 +41,7 @@ router.post('/resignation', auth_1.authenticateToken, async (req, res) => {
         const todayStr = new Date().toISOString().split('T')[0];
         const employeeId = req.user?.employeeId || req.user?.id || 'EMP-TEMP';
         const employeeName = req.user?.name || 'Staff Member';
-        const employeeEmail = req.user?.email || 'staff@enterprenex.solutions';
+        const employeeEmail = req.user?.email || 'staff@enterprenexsolution.com';
         const department = req.user?.department || 'Engineering';
         const exit = await db_1.prisma.exitRequest.create({
             data: {
