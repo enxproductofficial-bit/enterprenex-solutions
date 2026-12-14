@@ -1,5 +1,5 @@
 import React, { useState, Suspense, lazy } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   Plus,
   Search,

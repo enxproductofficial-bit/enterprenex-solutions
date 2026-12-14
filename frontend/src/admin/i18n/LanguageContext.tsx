@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import type { Language, LanguageContextType } from './types';
+import React, { useState, useEffect } from 'react';
+import type { Language } from './types';
+import { LanguageContext } from './useLanguage';
 import { translations } from './translations';
-
-const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'ewms_portal_lang';
 
@@ -42,12 +41,4 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       {children}
     </LanguageContext.Provider>
   );
-};
-
-export const useLanguage = (): LanguageContextType => {
-  const context = useContext(LanguageContext);
-  if (!context) {
-    throw new Error('useLanguage must be used within a LanguageProvider');
-  }
-  return context;
 };

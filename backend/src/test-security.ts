@@ -1,7 +1,7 @@
 import { hashPassword, verifyPassword, authMutex, checkAccountLockout, recordFailedLogin, recordSuccessfulLogin } from './services/authSecurity.service';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
+import { JWT_SECRET } from './middleware/auth';
 
 async function runSecurityTestSuite() {
   console.log('===============================================================');

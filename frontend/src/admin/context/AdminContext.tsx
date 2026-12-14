@@ -1,5 +1,8 @@
 import { io } from 'socket.io-client';
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AdminContext, isExcludedWorkforceRecord } from './useAdmin';
+import type { ToastNotification } from './useAdmin';
+import { generateClientOfferLetterPdf, printOfferLetterClean, triggerBlobDownload } from '../../utils/offerLetterPdfFallback';
 import type {
   AdminUser,
   Client,
@@ -59,199 +62,15 @@ import {
 } from '../data/initialData';
 import { api, getBackendBaseUrl } from '../api/client';
 
-export interface ToastNotification {
-  id: string;
-  title: string;
-  message: string;
-  type: 'success' | 'info' | 'warning' | 'error';
-}
-
 const INITIAL_IP_SETTINGS: IpSecuritySettings = {
   enforceIpRestriction: false,
   allowedIps: [
-    { id: 'ip-admin-3', ip: '42.104.219.93', label: 'Director Station (42.104.219.93)', addedBy: 'Managing Director', addedAt: '2026-01-01' },
-    { id: 'ip-admin-2', ip: '10.228.245.155', label: 'Director Station (10.228.245.155)', addedBy: 'Managing Director', addedAt: '2026-01-01' },
-    { id: 'ip-admin-1', ip: '10.206.229.155', label: 'Primary Admin Station (10.206.229.155)', addedBy: 'Security Policy', addedAt: '2026-01-01' },
     { id: 'ip-local-1', ip: '127.0.0.1', label: 'Local Development IPv4', addedBy: 'System', addedAt: '2026-01-01' },
     { id: 'ip-local-2', ip: '::1', label: 'Localhost IPv6', addedBy: 'System', addedAt: '2026-01-01' }
   ]
 };
 
-interface AdminContextType {
-  currentUser: AdminUser | null;
-  users: AdminUser[];
-  clients: Client[];
-  projects: Project[];
-  services: ServiceCatalogueItem[];
-  leads: Lead[];
-  invoices: Invoice[];
-  expenses: ExpenseRecord[];
-  employees: Employee[];
-  attendance: AttendanceRecord[];
-  leaves: LeaveRequest[];
-  tasks: Task[];
-  tickets: SupportTicket[];
-  documents: VaultDocument[];
-  meetings: CalendarMeeting[];
-  announcements: CommunityAnnouncement[];
-  chatMessages: ChatMessage[];
-  cms: WebsiteCmsData;
-  auditLogs: AuditLog[];
-  apiKeys: ApiKeyItem[];
-  sessions: UserSession[];
-  toasts: ToastNotification[];
-  ipSettings: IpSecuritySettings;
-  detectedIp: string;
-  kpis: EmployeeKpiScorecard[];
-  okrs: ObjectiveKeyResult[];
-
-  // Auth & Session
-  login: (user: AdminUser) => void;
-  logout: () => void;
-  switchUser: (userId: string) => void;
-  updateCurrentUser: (updates: Partial<AdminUser>) => void;
-
-  // Toast
-  showToast: (title: string, message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  removeToast: (id: string) => void;
-
-  // Client actions
-  addClient: (client: Omit<Client, 'id' | 'createdAt' | 'documents' | 'paymentHistory'>) => void;
-  updateClient: (id: string, updates: Partial<Client>) => void;
-  deleteClient: (id: string) => void;
-
-  // Project actions
-  addProject: (project: Omit<Project, 'id' | 'documentsCount' | 'tasks'>) => void;
-  updateProject: (id: string, updates: Partial<Project>) => void;
-  updateProjectStatus: (id: string, status: ProjectStatus) => void;
-  deleteProject: (id: string) => void;
-
-  // Service actions
-  addService: (service: Omit<ServiceCatalogueItem, 'id' | 'leadsCount'>) => void;
-  updateService: (id: string, updates: Partial<ServiceCatalogueItem>) => void;
-  toggleServiceActive: (id: string) => void;
-  deleteService: (id: string) => void;
-
-  // Lead actions
-  addLead: (lead: Omit<Lead, 'id' | 'createdAt' | 'activities'>) => void;
-  updateLead: (id: string, updates: Partial<Lead>) => void;
-  updateLeadStatus: (id: string, status: LeadStatus) => void;
-  addLeadActivity: (leadId: string, activity: { type: 'Call' | 'Meeting' | 'Email' | 'Note'; summary: string }) => void;
-  deleteLead: (id: string) => void;
-
-  // Finance actions
-  addInvoice: (invoice: Omit<Invoice, 'id' | 'paidAmount'>) => void;
-  updateInvoice: (id: string, updates: Partial<Invoice>) => void;
-  markInvoicePaid: (id: string, method?: string) => void;
-  sendPaymentReminder: (id: string) => void;
-  addExpense: (expense: Omit<ExpenseRecord, 'id'>) => void;
-
-  // Team actions
-  addEmployee: (employee: Omit<Employee, 'id'>) => void;
-  updateEmployee: (id: string, updates: Partial<Employee>) => void;
-  updateMyContactInfo: (personalPhone: string, personalEmail: string) => Promise<void>;
-  deleteEmployee: (id: string, purgeDocuments?: boolean) => void;
-  completePasswordSetup: (employeeIdOrEmail: string, newPassword: string) => void;
-  addLeaveRequest: (leave: Omit<LeaveRequest, 'id' | 'status'>) => void;
-  updateLeaveStatus: (id: string, status: 'Approved' | 'Rejected') => void;
-  deleteLeaveRequest: (id: string) => void;
-  markAttendanceToday: (status: 'Present' | 'Late' | 'Half Day' | 'Absent') => void;
-  updateAttendanceRecord: (recordId: string, updates: Partial<AttendanceRecord>) => void;
-
-  // Task actions (EWMS Review Flow & Stopwatch)
-  addTask: (task: Omit<Task, 'id' | 'createdAt' | 'comments' | 'loggedHours'>) => void;
-  updateTask: (id: string, updates: Partial<Task>) => void;
-  updateTaskStatus: (id: string, status: TaskColumn) => void;
-  submitTaskForReview: (taskId: string, notes?: string) => void;
-  reviewTask: (taskId: string, decision: 'Approved' | 'Changes Required', notes?: string) => void;
-  toggleSubtask: (taskId: string, subtaskId: string) => void;
-  addTaskComment: (taskId: string, text: string) => void;
-  logTaskTime: (taskId: string, hours: number) => void;
-  deleteTask: (id: string) => void;
-
-  // EWMS Performance, Skills & OKR actions
-  updateKpiMetric: (employeeId: string, metricId: string, actual: string, score: number) => void;
-  updateOkrProgress: (okrId: string, krId: string, current: string, percent: number) => void;
-  verifyEmployeeSkill: (employeeId: string, skillName: string, verifiedRating: number) => void;
-
-  // Helpdesk actions
-  addTicket: (ticket: Omit<SupportTicket, 'id' | 'createdAt' | 'messages'>) => void;
-  updateTicketStatus: (id: string, status: SupportTicket['status']) => void;
-  addTicketReply: (ticketId: string, text: string) => void;
-
-  // Document actions
-  uploadDocument: (doc: Omit<VaultDocument, 'id' | 'uploadDate' | 'uploadedBy'>) => void;
-  updateDocument: (id: string, updates: Partial<VaultDocument>) => void;
-  deleteDocument: (id: string) => void;
-
-  // Calendar actions
-  addMeeting: (meeting: Omit<CalendarMeeting, 'id'>) => void;
-  deleteMeeting: (id: string) => void;
-
-  // Community & Chat actions
-  addAnnouncement: (announcement: Omit<CommunityAnnouncement, 'id' | 'postedAt' | 'likes'>) => void;
-  likeAnnouncement: (id: string) => void;
-  sendChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
-
-  // CMS actions
-  updateCms: (updates: Partial<WebsiteCmsData>) => void;
-  updateEnquiryStatus: (id: string, status: 'New' | 'Contacted' | 'Archived') => void;
-
-  // Security actions
-  revokeApiKey: (id: string) => void;
-  generateApiKey: (name: string, service: string) => void;
-  revokeSession: (id: string) => void;
-  resetAllData: () => void;
-
-  // IP Restriction actions
-  addAllowedIp: (ip: string, label: string) => void;
-  removeAllowedIp: (id: string) => void;
-  toggleEnforceIpRestriction: () => void;
-  logAction?: (action: string, moduleName: string, details: string) => void;
-  offerLetters: OfferLetter[];
-  notifications: EwmsNotification[];
-
-  // Offer Letter actions
-  createOfferLetter: (data: any) => Promise<OfferLetter>;
-  updateOfferLetter: (id: string, updates: Partial<OfferLetter>) => Promise<OfferLetter>;
-  directorReviewOfferLetter: (id: string, decision: 'Approve' | 'Reject', remarks?: string) => Promise<OfferLetter>;
-  sendOfferLetter: (id: string) => Promise<OfferLetter>;
-  respondOfferLetter: (id: string, decision: 'Accept' | 'Decline', remarks?: string) => Promise<OfferLetter>;
-  deleteOfferLetter: (id: string) => Promise<void>;
-  downloadOfferLetterPdf: (id: string, offerNo?: string) => Promise<void>;
-  refreshOfferLetters: () => Promise<void>;
-
-  // Employee Onboarding Approval & Account Activation
-  approveEmployeeOnboarding: (id: string, decision: 'Approved' | 'Rejected', remarks?: string) => Promise<void>;
-  activateEmployeeAccount: (id: string, role?: string) => Promise<{ temporaryPassword?: string; email: string; message: string }>;
-
-  // Task Lifecycle Enhancements
-  submitTaskCompletion: (taskId: string, remarks: string, documents?: string[]) => Promise<void>;
-  reviewTaskSubmission: (taskId: string, decision: 'Approved' | 'Rejected', remarks?: string) => Promise<void>;
-  reassignTask: (taskId: string, assignedTo: string, dueDate?: string, priority?: string, notes?: string) => Promise<void>;
-
-  // Notification actions
-  markNotificationRead: (id: string) => Promise<void>;
-  markAllNotificationsRead: () => Promise<void>;
-  refreshNotifications: () => Promise<void>;
-  unreadEmailsCount: number;
-  isLoaded: boolean;
-}
-
-const AdminContext = createContext<AdminContextType | undefined>(undefined);
-
 const STORAGE_KEY = 'enterprenex_ewms_fresh_v11';
-
-export const isExcludedWorkforceRecord = (e: any) => {
-  const email = (e?.email || '').toLowerCase();
-  const id = e?.employeeId || '';
-  return (
-    email === 'director@enterprenexsolution.com' ||
-    email === 'director@enterprenex.solutions' ||
-    id === '202600000001' ||
-    e?.id === 'emp-1'
-  );
-};
 
 export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoaded, setIsLoaded] = useState(false);
@@ -277,7 +96,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>(INITIAL_API_KEYS);
   const [sessions, setSessions] = useState<UserSession[]>(INITIAL_SESSIONS);
   const [ipSettings, setIpSettings] = useState<IpSecuritySettings>(INITIAL_IP_SETTINGS);
-  const [detectedIp, setDetectedIp] = useState<string>('10.228.245.155');
+  const [detectedIp, setDetectedIp] = useState<string>('');
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [kpis, setKpis] = useState<EmployeeKpiScorecard[]>(INITIAL_KPIS);
   const [okrs, setOkrs] = useState<ObjectiveKeyResult[]>(INITIAL_OKRS);
@@ -290,7 +109,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed.filter((e: any) => e.isUnread).length;
       }
-    } catch (e) {}
+    } catch {}
     return 0;
   });
 
@@ -316,19 +135,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // ── Real-Time Socket.IO Notification Stream ──
   useEffect(() => {
+    const token = localStorage.getItem('ewms_auth_token') || localStorage.getItem('ewms_token');
+    if (!currentUser || !token) return;
+
     let socket: any = null;
     try {
       socket = io(getBackendBaseUrl() || undefined, {
-        transports: ['websocket', 'polling']
+        transports: ['websocket', 'polling'],
+        withCredentials: true,
+        auth: { token }
       });
-
-      if (currentUser) {
-        socket.emit('join_room', {
-          role: currentUser.role,
-          employeeId: currentUser.employeeId,
-          email: currentUser.email
-        });
-      }
 
       socket.on('ewms_notification', (notif: EwmsNotification) => {
         setNotifications(prev => [notif, ...prev.filter(n => n.id !== notif.id)]);
@@ -353,67 +169,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       })
       .catch(() => {
-        setDetectedIp('10.228.245.155');
+        setDetectedIp('');
       });
   }, []);
 
-  // Name normalization helper: enforce "Managing Director" and "Jyothi Anbhule" universally
-  const normalizeRohitName = (name?: string | null): string => {
-    if (!name) return '';
-    let res = name.replace(/\bRohit\s+Pawar(\s*\(Managing Director\))?/gi, 'Managing Director');
-    res = res.replace(/\bRohit\s+P(\.|\b)/gi, 'Managing Director');
-    res = res.replace(/\bRohit\b/gi, 'Managing Director');
-    res = res.replace(/\bAniket\s+More\b/gi, 'Jyothi Anbhule');
-    res = res.replace(/\bAniket\b/gi, 'Jyothi Anbhule');
-    return res;
-  };
-
   const sanitizeEmployeeRecord = (emp: any, idx?: number): Employee => {
-    let item = { ...emp };
-    const n = (item.name || '').trim();
-    if (
-      n === 'Rohit P.' ||
-      n === 'Rohit P' ||
-      n.startsWith('Rohit P.') ||
-      n.startsWith('Rohit P ') ||
-      n.toLowerCase().includes('rohit') ||
-      n === 'Rohit Pawar (Managing Director)' ||
-      item.employeeId === '202600000001' ||
-      item.id === 'emp-1' ||
-      item.email === 'director@enterprenex.solutions' ||
-      item.email === 'director@enterprenexsolution.com'
-    ) {
-      item.name = 'Managing Director';
-      item.role = 'Lead Architect';
-    } else if (
-      n === 'Aniket More' ||
-      n.toLowerCase().includes('aniket') ||
-      item.employeeId === '202600000003' ||
-      item.id === 'emp-3' ||
-      item.email?.includes('aniket')
-    ) {
-      item.name = 'Jyothi Anbhule';
-      item.role = 'Lead Project Manager & Mentor';
-      item.email = 'jyothi.a@enterprenex.solutions';
-      item.avatar = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80';
-      item.panNumber = 'JANPK7892L';
-    } else if (item.name) {
-      item.name = normalizeRohitName(item.name);
-    }
-    if (item.approvedBy) {
-      item.approvedBy = normalizeRohitName(item.approvedBy);
-    }
-    if (item.kycVerifiedBy) {
-      item.kycVerifiedBy = normalizeRohitName(item.kycVerifiedBy);
-    }
-    if (item.email === 'abvpcsnagar@gmail.com' || item.phone?.includes('7020443880')) {
-      item = {
-        ...item,
-        name: 'Managing Director',
-        email: 'director@enterprenex.solutions',
-        phone: '+91-9226860060'
-      };
-    }
+    const item = { ...emp };
     if (!item.employeeId && idx !== undefined) {
       item.employeeId = `2026${(idx + 1).toString().padStart(8, '0')}`;
     }
@@ -422,14 +183,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     if (!item.kycStatus) {
       item.kycStatus = 'Verified';
-    }
-    if (!item.panNumber && item.employeeId === '202600000002') {
-      item.panNumber = 'PRRPS8209K';
-      item.aadhaarNumber = '674389012345';
-    }
-    if (!item.panNumber && (item.email === 'director@enterprenex.solutions' || item.email === 'director@enterprenexsolution.com' || item.id === 'emp-1' || item.employeeId === '202600000001')) {
-      item.panNumber = 'AAXPE1206M';
-      item.aadhaarNumber = '782390124567';
     }
     return item;
   };
@@ -460,11 +213,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ]);
 
         if (tRes.status === 'fulfilled' && tRes.value.tasks?.length > 0) {
-          setTasks(tRes.value.tasks.map((t: any) => ({
-            ...t,
-            assignedTo: normalizeRohitName(t.assignedTo),
-            reviewer: normalizeRohitName(t.reviewer)
-          })));
+          setTasks(tRes.value.tasks);
         }
         if (eRes.status === 'fulfilled') {
           const rawEmps = Array.isArray(eRes.value?.employees) ? eRes.value.employees : [];
@@ -472,26 +221,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setEmployees(validEmployees.map((e: any, idx: number) => sanitizeEmployeeRecord(e, idx)));
         }
         if (aRes.status === 'fulfilled' && aRes.value.attendance?.length > 0) {
-          setAttendance(aRes.value.attendance.map((a: any) => ({
-            ...a,
-            employeeName: a.employeeId === '202600000001' ? 'Managing Director' : normalizeRohitName(a.employeeName)
-          })));
+          setAttendance(aRes.value.attendance);
         }
         if (kRes.status === 'fulfilled' && kRes.value.kpis?.length > 0) {
           setKpis(kRes.value.kpis);
         }
         if (oRes.status === 'fulfilled' && oRes.value.okrs?.length > 0) {
-          setOkrs(oRes.value.okrs.map((o: any) => ({
-            ...o,
-            ownerName: normalizeRohitName(o.ownerName)
-          })));
+          setOkrs(oRes.value.okrs);
         }
         if (lRes.status === 'fulfilled' && lRes.value.leaves?.length > 0) {
-          setLeaves(lRes.value.leaves.map((l: any) => ({
-            ...l,
-            employeeName: normalizeRohitName(l.employeeName),
-            approvedBy: normalizeRohitName(l.approvedBy)
-          })));
+          setLeaves(lRes.value.leaves);
         }
         if (offRes.status === 'fulfilled' && offRes.value.offerLetters?.length > 0) {
           setOfferLetters(offRes.value.offerLetters);
@@ -605,7 +344,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             status: (l.status as LeadStatus) || 'New Lead',
             estimatedValue: Number(l.estimatedValue || 0),
             serviceInterested: l.serviceInterested || 'Enterprise Software',
-            assignedSalesperson: l.assignedSalesperson || 'Rohit Pawar',
+            assignedSalesperson: l.assignedSalesperson || 'Managing Director',
             probability: typeof l.probability === 'number' ? l.probability : 20,
             nextFollowUpDate: l.nextFollowUpDate || '',
             notes: l.notes || '',
@@ -667,7 +406,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             localStorage.removeItem(k);
           }
         });
-      } catch (_) {}
+      } catch {}
 
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -690,96 +429,26 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setTasks(parsed.tasks || []);
         setTickets(parsed.tickets || []);
         setDocuments(parsed.documents || []);
-        if (parsed.meetings && parsed.meetings.length > 0) {
-          const sanitizedMeet = parsed.meetings.map((m: any) => ({
-            ...m,
-            attendees: (m.attendees || []).map((att: string) => normalizeRohitName(att))
-          }));
-          setMeetings(sanitizedMeet);
-        } else {
-          setMeetings([]);
-        }
-        if (parsed.announcements && parsed.announcements.length > 0) {
-          const sanitizedAnn = parsed.announcements.map((a: any) => ({
-            ...a,
-            authorName: normalizeRohitName(a.authorName) || a.authorName
-          }));
-          setAnnouncements(sanitizedAnn);
-        } else {
-          setAnnouncements([]);
-        }
-        if (parsed.chatMessages && parsed.chatMessages.length > 0) {
-          const sanitizedChat = parsed.chatMessages.map((m: any) => ({
-            ...m,
-            senderName: normalizeRohitName(m.senderName) || m.senderName,
-            recipientName: normalizeRohitName(m.recipientName) || m.recipientName,
-            message: (m.message || '').replace(/\bAniket Sir\b/gi, "Jyothi Ma'am").replace(/\bAniket\b/gi, 'Jyothi')
-          }));
-          setChatMessages(sanitizedChat);
-        } else {
-          setChatMessages([]);
-        }
+        setMeetings(Array.isArray(parsed.meetings) ? parsed.meetings : []);
+        setAnnouncements(Array.isArray(parsed.announcements) ? parsed.announcements : []);
+        setChatMessages(Array.isArray(parsed.chatMessages) ? parsed.chatMessages : []);
         if (parsed.cms) setCms(parsed.cms);
         if (parsed.auditLogs) setAuditLogs(parsed.auditLogs);
         if (parsed.apiKeys) setApiKeys(parsed.apiKeys);
         if (parsed.currentUser) {
           const cur = parsed.currentUser;
-          const curName = (cur.name || '').trim();
-          if (
-            curName === 'Rohit P.' ||
-            curName === 'Rohit P' ||
-            curName.startsWith('Rohit P.') ||
-            curName.startsWith('Rohit P ') ||
-            curName.toLowerCase().includes('rohit') ||
-            cur.employeeId === '202600000001' ||
-            cur.email === 'director@enterprenex.solutions' ||
-            cur.email === 'director@enterprenexsolution.com'
-          ) {
-            cur.name = 'Managing Director';
-          } else if (
-            curName === 'Aniket More' ||
-            curName.toLowerCase().includes('aniket') ||
-            cur.employeeId === '202600000003' ||
-            cur.email?.includes('aniket')
-          ) {
-            cur.name = 'Jyothi Anbhule';
-            cur.role = 'Lead Project Manager & Mentor';
-            cur.email = 'jyothi.a@enterprenex.solutions';
-            cur.avatar = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80';
-          } else if (cur.name) {
-            cur.name = normalizeRohitName(cur.name);
-          }
-          if (cur.email === 'abvpcsnagar@gmail.com' || cur.phone?.includes('7020443880')) {
-            setCurrentUser({
-              ...cur,
-              name: 'Managing Director',
-              email: 'director@enterprenex.solutions',
-              phone: '+91-9226860060'
-            });
-          } else {
-            if (!cur.employeeId) {
-              const matched = INITIAL_EMPLOYEES.find(
-                e => e.email?.toLowerCase() === cur.email?.toLowerCase() || e.name?.toLowerCase() === cur.name?.toLowerCase()
-              );
-              if (matched?.employeeId) {
-                cur.employeeId = matched.employeeId;
-              }
+          if (!cur.employeeId) {
+            const matched = INITIAL_EMPLOYEES.find(
+              e => e.email?.toLowerCase() === cur.email?.toLowerCase() || e.name?.toLowerCase() === cur.name?.toLowerCase()
+            );
+            if (matched?.employeeId) {
+              cur.employeeId = matched.employeeId;
             }
-            setCurrentUser(cur);
           }
+          setCurrentUser(cur);
         }
         if (parsed.ipSettings) {
-          const list = parsed.ipSettings.allowedIps || [];
-          if (!list.some((e: any) => e.ip === '42.104.219.93')) {
-            list.unshift({ id: 'ip-dir-live', ip: '42.104.219.93', label: 'Director Station (42.104.219.93)', addedBy: 'Managing Director', addedAt: '2026-01-01' });
-          }
-          if (!list.some((e: any) => e.ip === '10.228.245.155')) {
-            list.unshift({ id: 'ip-dir-lan', ip: '10.228.245.155', label: 'Director Station (10.228.245.155)', addedBy: 'Managing Director', addedAt: '2026-01-01' });
-          }
-          setIpSettings({
-            ...parsed.ipSettings,
-            allowedIps: list
-          });
+          setIpSettings(parsed.ipSettings);
         }
         if (parsed.offerLetters && Array.isArray(parsed.offerLetters) && parsed.offerLetters.length > 0) {
           setOfferLetters(parsed.offerLetters);
@@ -878,7 +547,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const parsed = currentSaved ? JSON.parse(currentSaved) : {};
       parsed.currentUser = user;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-    } catch (_) {}
+    } catch {}
     logAction('User Logged In', 'Authentication', `${user.name} (${user.email}) logged in successfully.`);
     showToast('Welcome back', `Logged in as ${user.name}`, 'success');
   };
@@ -897,7 +566,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       localStorage.removeItem('ewms_token');
       localStorage.removeItem('ewms_auth_token');
-    } catch (_) {}
+    } catch {}
     showToast('Logged Out', 'You have been safely signed out.', 'info');
   };
 
@@ -2161,17 +1830,38 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
 
-  const downloadOfferLetterPdf = async (id: string, offerNo?: string) => {
+  const downloadOfferLetterPdf = async (id: string, offerNo?: string, offerData?: OfferLetter) => {
+    const resolvedOffer =
+      offerData ||
+      offerLetters.find(o => o.id === id || o.offerLetterNo === id || (offerNo && o.offerLetterNo === offerNo));
+    const safeOfferNo = offerNo || resolvedOffer?.offerLetterNo || 'Offer_Letter';
+
     try {
-      showToast('Generating PDF', 'Generating official PDF via Puppeteer engine...', 'info');
-      await api.downloadOfferLetterPdf(id, offerNo);
-      showToast('PDF Downloaded', 'Offer letter PDF ready.', 'success');
+      showToast('Generating PDF', 'Preparing official Offer Letter PDF...', 'info');
+      await api.downloadOfferLetterPdf(id, safeOfferNo);
+      showToast('PDF Downloaded', `Enterprenex_Offer_Letter_${safeOfferNo}.pdf downloaded.`, 'success');
+      return;
     } catch (err: any) {
-      console.warn('[PDF Download] Server PDF generation encountered an issue, launching browser print fallback:', err);
-      // Seamlessly fall back to client print dialog so the user is never blocked
-      window.print();
-      showToast('Print / Save PDF', 'Browser print dialog launched. Choose "Save as PDF" to download.', 'info');
+      console.warn('[PDF Download] Server PDF unavailable, generating client-side PDF fallback:', err);
     }
+
+    if (resolvedOffer) {
+      try {
+        const blob = await generateClientOfferLetterPdf(resolvedOffer);
+        triggerBlobDownload(blob, `Enterprenex_Offer_Letter_${safeOfferNo}.pdf`);
+        showToast('PDF Downloaded', `Enterprenex_Offer_Letter_${safeOfferNo}.pdf downloaded.`, 'success');
+        return;
+      } catch (clientErr: any) {
+        console.error('[PDF Download] Client PDF generation failed:', clientErr);
+      }
+    }
+
+    if (resolvedOffer) {
+      printOfferLetterClean(resolvedOffer);
+    } else {
+      window.print();
+    }
+    showToast('Print / Save PDF', 'Browser print dialog launched. Choose "Save as PDF" to download.', 'info');
   };
 
   const deleteOfferLetter = async (id: string): Promise<void> => {
@@ -2301,7 +1991,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let readIds: string[] = [];
         try {
           readIds = JSON.parse(localStorage.getItem('ewms_read_notif_ids') || '[]');
-        } catch (e) {}
+        } catch {}
 
         const synchronized = res.notifications.map((n: any) => ({
           ...n,
@@ -2322,7 +2012,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         readIds.push(id);
         localStorage.setItem('ewms_read_notif_ids', JSON.stringify(readIds));
       }
-    } catch (e) {}
+    } catch {}
     try {
       await api.markNotificationRead(id);
     } catch (e) {
@@ -2335,7 +2025,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const allIds = prev.map(n => n.id);
       try {
         localStorage.setItem('ewms_read_notif_ids', JSON.stringify(allIds));
-      } catch (e) {}
+      } catch {}
       return prev.map(n => ({ ...n, read: true }));
     });
     try {
@@ -2494,12 +2184,4 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
     </AdminContext.Provider>
   );
-};
-
-export const useAdmin = () => {
-  const context = useContext(AdminContext);
-  if (!context) {
-    throw new Error('useAdmin must be used within an AdminProvider');
-  }
-  return context;
 };

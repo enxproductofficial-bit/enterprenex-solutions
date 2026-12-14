@@ -108,7 +108,12 @@ router.get('/:id', auth_1.authenticateToken, async (req, res) => {
         }
         const user = req.user;
         const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector || user?.role === 'Project Manager' || user?.role === 'HR Manager' || user?.department === 'Human Resources';
+        const isHR = isDirector ||
+            user?.role === 'Project Manager' ||
+            user?.role === 'HR Manager' ||
+            user?.role === 'HR' ||
+            user?.role === 'Admin' ||
+            user?.department === 'Human Resources';
         const isOwner = (user?.email && offerLetter.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
             (user?.employeeId && offerLetter.employeeId === user.employeeId) ||
             (user?.id && offerLetter.employeeId === user.id);
@@ -133,7 +138,12 @@ router.get('/:id/pdf', auth_1.authenticateToken, async (req, res) => {
         }
         const user = req.user;
         const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector || user?.role === 'Project Manager' || user?.role === 'HR Manager' || user?.department === 'Human Resources';
+        const isHR = isDirector ||
+            user?.role === 'Project Manager' ||
+            user?.role === 'HR Manager' ||
+            user?.role === 'HR' ||
+            user?.role === 'Admin' ||
+            user?.department === 'Human Resources';
         const isOwner = (user?.email && offer.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
             (user?.employeeId && offer.employeeId === user.employeeId) ||
             (user?.id && offer.employeeId === user.id);
@@ -156,7 +166,12 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
         const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector || user?.role === 'Project Manager' || user?.role === 'HR Manager' || user?.department === 'Human Resources';
+        const isHR = isDirector ||
+            user?.role === 'Project Manager' ||
+            user?.role === 'HR Manager' ||
+            user?.role === 'HR' ||
+            user?.role === 'Admin' ||
+            user?.department === 'Human Resources';
         if (!isHR) {
             res.status(403).json({ error: 'Access forbidden: Only HR or Director can generate offer letters.' });
             return;

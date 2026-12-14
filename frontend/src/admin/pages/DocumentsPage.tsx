@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useAdmin } from '../context/useAdmin';
 import {
   FileText,
   Search,
@@ -97,7 +97,7 @@ export const DocumentsPage: React.FC = () => {
   const [hrJoiningDate, setHrJoiningDate] = useState(new Date().toISOString().split('T')[0]);
 
   // Helper to extract or resolve Employee ID and Verification Status for any document
-  const getDocEmployeeInfo = (doc: VaultDocument): {
+  const getDocEmployeeInfo = useCallback((doc: VaultDocument): {
     empId: string | undefined;
     emp: Employee | undefined;
     verificationStatus: 'Verified' | 'Pending Verification' | 'Rejected' | 'Not Submitted';
@@ -120,7 +120,7 @@ export const DocumentsPage: React.FC = () => {
       doc.verificationStatus || (emp?.kycStatus ? emp.kycStatus : (doc.category === 'Employee Docs' ? 'Pending Verification' : 'Verified'));
 
     return { empId, emp, verificationStatus };
-  };
+  }, [employees]);
 
   // Auto-heal documents: link employee documents to employee IDs and verification status
   useEffect(() => {
@@ -164,7 +164,7 @@ export const DocumentsPage: React.FC = () => {
         updateDocument(doc.id, updates);
       }
     });
-  }, [employees, documents, updateDocument]);
+  }, [employees, documents, updateDocument, getDocEmployeeInfo]);
 
   // Update verification status according to Employee ID
   const handleSetVerificationStatus = (

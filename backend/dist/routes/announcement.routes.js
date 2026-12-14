@@ -81,6 +81,7 @@ router.post('/', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin
             type: 'COMPANY_ANNOUNCEMENT',
             title: `📢 Announcement: ${title}`,
             message: `${content.substring(0, 120)}...`,
+            recipientRole: targetAudience === 'All Employees' ? 'ALL' : 'Team Member',
             actionUrl: '/dashboard'
         });
         res.status(201).json({

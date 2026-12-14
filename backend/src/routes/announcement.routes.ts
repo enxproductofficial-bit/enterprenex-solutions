@@ -94,6 +94,7 @@ router.post('/', authenticateToken, requireRole(['Super Admin', 'Project Manager
       type: 'COMPANY_ANNOUNCEMENT',
       title: `📢 Announcement: ${title}`,
       message: `${content.substring(0, 120)}...`,
+      recipientRole: targetAudience === 'All Employees' ? 'ALL' : 'Team Member',
       actionUrl: '/dashboard'
     });
 

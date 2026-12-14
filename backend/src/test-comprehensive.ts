@@ -6,7 +6,7 @@ import { prisma } from './db';
 dotenv.config();
 
 const BASE_URL = 'http://localhost:5000';
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
+import { JWT_SECRET } from './middleware/auth';
 
 interface TestResult {
   name: string;

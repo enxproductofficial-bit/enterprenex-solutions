@@ -112,7 +112,7 @@
 
         // Dispatch CustomEvent for live UI synchronization
         window.dispatchEvent(new CustomEvent('enx:telemetry', { detail: eventData }));
-      } catch (e) {
+      } catch {
         // Safe failover
       }
     },

@@ -29,7 +29,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'director@enterprenexsolution.com',
-        password: process.env.DIRECTOR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.DIRECTOR_DEFAULT_PASSWORD || ''
       })
     });
     const dirData = await dirRes.json();
@@ -42,7 +42,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'hr@enterprenexsolution.com',
-        password: process.env.HR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.HR_DEFAULT_PASSWORD || ''
       })
     });
     const hrData = await hrRes.json();
@@ -78,7 +78,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'hr@enterprenexsolution.com',
-        password: process.env.HR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.HR_DEFAULT_PASSWORD || ''
       })
     });
     const hrToken = (await hrLogin.json()).token;
@@ -139,7 +139,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'director@enterprenexsolution.com',
-        password: process.env.DIRECTOR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.DIRECTOR_DEFAULT_PASSWORD || ''
       })
     });
     const dirToken = (await dirLogin.json()).token;
@@ -198,7 +198,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'hr@enterprenexsolution.com',
-        password: process.env.HR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.HR_DEFAULT_PASSWORD || ''
       })
     });
     const hrToken = (await hrLogin.json()).token;
@@ -285,7 +285,7 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier: 'director@enterprenexsolution.com',
-        password: process.env.DIRECTOR_DEFAULT_PASSWORD || 'Enx_sol_121006'
+        password: process.env.DIRECTOR_DEFAULT_PASSWORD || ''
       })
     });
     const dirToken = (await dirLogin.json()).token;

@@ -19,7 +19,6 @@ import {
   AlertTriangle,
   FolderGit2,
   Layers,
-  ArrowRight,
   Plus
 } from 'lucide-react';
 import type { Task, TaskColumn } from '../types';

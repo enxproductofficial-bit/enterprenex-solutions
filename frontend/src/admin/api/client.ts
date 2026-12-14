@@ -49,22 +49,17 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    try {
-      const response = await fetch(url, {
-        ...options,
-        headers
-      });
+    const response = await fetch(url, {
+      ...options,
+      headers
+    });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `HTTP error ${response.status}: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error: any) {
-      // Re-throw for caller to handle or fallback
-      throw error;
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `HTTP error ${response.status}: ${response.statusText}`);
     }
+
+    return await response.json();
   }
 
   // 1. Auth Endpoints

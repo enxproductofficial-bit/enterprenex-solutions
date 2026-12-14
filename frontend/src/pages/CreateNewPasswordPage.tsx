@@ -14,7 +14,7 @@ import {
   Clock,
   Mail
 } from 'lucide-react';
-import { useAdmin } from '../admin/context/AdminContext';
+import { useAdmin } from '../admin/context/useAdmin';
 import './register/register.css';
 
 export const CreateNewPasswordPage: React.FC = () => {
@@ -109,7 +109,8 @@ export const CreateNewPasswordPage: React.FC = () => {
     if (currentUser?.employeeId || currentUser?.email) {
       setIdentifier(currentUser.employeeId || currentUser.email);
     } else {
-      const queryId = urlParams.get('id') || urlParams.get('email');
+      const params = new URLSearchParams(window.location.search);
+      const queryId = params.get('id') || params.get('email');
       if (queryId) setIdentifier(queryId);
     }
   }, [currentUser, isTokenMode]);
@@ -199,8 +200,9 @@ export const CreateNewPasswordPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const token = localStorage.getItem('ewms_token');
+      const token = localStorage.getItem('ewms_token') || localStorage.getItem('ewms_auth_token');
       let backendSuccess = false;
+      let lastErrorMessage = '';
 
       // 1. If user is currently authenticated via token
       if (token) {
@@ -221,13 +223,18 @@ export const CreateNewPasswordPage: React.FC = () => {
             })
           });
 
+          const data = await res.json().catch(() => ({}));
           if (res.ok) {
-            const data = await res.json();
-            if (data.token) localStorage.setItem('ewms_token', data.token);
+            if (data.token) {
+              localStorage.setItem('ewms_token', data.token);
+              localStorage.setItem('ewms_auth_token', data.token);
+            }
             backendSuccess = true;
+          } else {
+            lastErrorMessage = data.error || data.message || `Password update rejected (HTTP ${res.status}).`;
           }
-        } catch {
-          // fallback to direct setup
+        } catch (err: any) {
+          lastErrorMessage = err?.message || 'Unable to connect to authentication server.';
         }
       }
 
@@ -245,17 +252,28 @@ export const CreateNewPasswordPage: React.FC = () => {
             })
           });
 
+          const data = await res.json().catch(() => ({}));
           if (res.ok) {
-            const data = await res.json();
-            if (data.token) localStorage.setItem('ewms_token', data.token);
+            if (data.token) {
+              localStorage.setItem('ewms_token', data.token);
+              localStorage.setItem('ewms_auth_token', data.token);
+            }
             backendSuccess = true;
+          } else {
+            lastErrorMessage = data.error || data.message || lastErrorMessage || `Password setup failed (HTTP ${res.status}).`;
           }
-        } catch {
-          // offline fallback
+        } catch (err: any) {
+          lastErrorMessage = err?.message || lastErrorMessage || 'Unable to connect to authentication server.';
         }
       }
 
-      // 3. Client state synchronization (AdminContext)
+      if (!backendSuccess) {
+        setIsLoading(false);
+        setErrorMessage(lastErrorMessage || 'Failed to update password. Please verify your temporary password and try again.');
+        return;
+      }
+
+      // 3. Client state synchronization (AdminContext) — strictly after backend confirmation
       completePasswordSetup(cleanId || currentUser?.id || '', newPassword);
 
       setSuccessMessage('Password successfully updated! Your workspace is active.');

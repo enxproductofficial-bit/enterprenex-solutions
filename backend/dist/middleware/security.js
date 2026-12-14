@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
+exports.corsOriginValidator = exports.isOriginAllowed = exports.getAllowedCorsOrigins = exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
 const rateLimitStore = new Map();
 /**
  * Configurable Rate Limiter to prevent DoS attacks and DB crashes
@@ -103,3 +103,52 @@ const globalErrorHandler = (err, _req, res, _next) => {
     });
 };
 exports.globalErrorHandler = globalErrorHandler;
+const DEFAULT_ALLOWED_ORIGINS = [
+    'https://enterprenexsolution.com',
+    'https://www.enterprenexsolution.com',
+    'https://enterprenex.solutions',
+    'https://www.enterprenex.solutions',
+    'https://enterprenex-solutions.onrender.com',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:4173',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5000',
+    'http://127.0.0.1:5000'
+];
+const getAllowedCorsOrigins = () => {
+    const extra = [
+        process.env.ALLOWED_ORIGINS,
+        process.env.CORS_ORIGINS,
+        process.env.FRONTEND_URL
+    ]
+        .filter(Boolean)
+        .flatMap((val) => String(val).split(',').map((s) => s.trim()).filter(Boolean));
+    return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]));
+};
+exports.getAllowedCorsOrigins = getAllowedCorsOrigins;
+const isOriginAllowed = (origin) => {
+    if (!origin)
+        return true; // Non-browser clients / same-origin proxy requests
+    const normalized = origin.replace(/\/+$/, '').toLowerCase();
+    const allowed = (0, exports.getAllowedCorsOrigins)().map((o) => o.replace(/\/+$/, '').toLowerCase());
+    if (allowed.includes(normalized))
+        return true;
+    // Allow official Vercel deployment previews for this project
+    if (/^https:\/\/enterprenex[a-z0-9-]*\.vercel\.app$/.test(normalized)) {
+        return true;
+    }
+    return false;
+};
+exports.isOriginAllowed = isOriginAllowed;
+const corsOriginValidator = (origin, callback) => {
+    if ((0, exports.isOriginAllowed)(origin)) {
+        callback(null, true);
+    }
+    else {
+        callback(new Error(`CORS policy: Origin '${origin}' is not permitted.`));
+    }
+};
+exports.corsOriginValidator = corsOriginValidator;

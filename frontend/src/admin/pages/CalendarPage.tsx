@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   Plus,
   Video,
@@ -20,12 +20,10 @@ import {
   Radio,
   Tag,
   Download,
-  CheckCircle2,
-  Bookmark
+  CheckCircle2
 } from 'lucide-react';
 import type { CalendarMeeting, CommunityAnnouncement } from '../types';
 import { MAHARASHTRA_HOLIDAYS_DATA } from '../data/maharashtraHolidays';
-import type { MaharashtraHoliday } from '../data/maharashtraHolidays';
 
 // Clean SVG Icon for WhatsApp
 const WhatsAppIcon: React.FC<{ size?: number; color?: string }> = ({ size = 16, color = '#ffffff' }) => (

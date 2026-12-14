@@ -152,6 +152,15 @@ router.patch('/:id/clearance', authenticateToken, requireRole(['Super Admin', 'P
           where: { employeeId: existing.employeeId },
           data: { status: 'Resigned' }
         });
+        await tx.user.updateMany({
+          where: {
+            OR: [
+              { employeeId: existing.employeeId },
+              { email: existing.employeeEmail }
+            ]
+          },
+          data: { status: 'Resigned' }
+        });
       }
 
       return await tx.exitRequest.update({

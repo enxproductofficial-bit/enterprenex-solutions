@@ -19,7 +19,8 @@ import LoginPage from './pages/LoginPage';
 import { CreateNewPasswordPage } from './pages/CreateNewPasswordPage';
 
 // Admin Context, Layout & IP Guard
-import { AdminProvider, useAdmin } from './admin/context/AdminContext';
+import { AdminProvider } from './admin/context/AdminContext';
+import { useAdmin } from './admin/context/useAdmin';
 import { LanguageProvider } from './admin/i18n/LanguageContext';
 import { AdminLayout } from './admin/components/AdminLayout';
 import { IpRestrictionGuard } from './admin/components/IpRestrictionGuard';
@@ -64,7 +65,6 @@ interface AdminRouteGuardProps {
 
 function AdminRouteGuard({ children, allowedRoles, moduleName = 'This Module' }: AdminRouteGuardProps) {
   const { currentUser, isLoaded } = useAdmin();
-  const location = useLocation();
 
   if (!isLoaded) {
     return (

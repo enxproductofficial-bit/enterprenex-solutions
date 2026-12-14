@@ -16,16 +16,14 @@ import {
   TrendingUp,
   GraduationCap,
   CheckSquare,
-  UserCheck,
   AlertOctagon,
-  Calendar,
   Layers,
   Lock,
   Edit3,
   Save,
   Plus
 } from 'lucide-react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import type { Employee, Task } from '../types';
 
 interface EmployeePreviewDrawerProps {

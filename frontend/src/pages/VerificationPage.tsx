@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import SEOHead from '../components/SEOHead';
@@ -20,12 +20,12 @@ export default function VerificationPage() {
   const location = useLocation();
 
   // Determine active verification mode from URL or query (Default: employee)
-  const getInitialTab = (): 'employee' | 'internship' => {
+  const getInitialTab = useCallback((): 'employee' | 'internship' => {
     const path = location.pathname.toLowerCase();
     const query = new URLSearchParams(location.search).get('type')?.toLowerCase();
     if (path.includes('internship') || query === 'internship') return 'internship';
     return 'employee';
-  };
+  }, [location.pathname, location.search]);
 
   const [activeTab, setActiveTab] = useState<'employee' | 'internship'>(getInitialTab);
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,7 +76,7 @@ export default function VerificationPage() {
       setSearched(false);
       setResult(null);
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, getInitialTab]);
 
   // Load live employees from localStorage (EWMS team database) or fallback to initial data
   const getEmployees = () => {

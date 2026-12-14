@@ -31,95 +31,61 @@ import documentRoutes from './routes/document.routes';
 import emailRoutes from './routes/email.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import { initSocketService } from './services/socket.service';
-import { securityHeaders, sanitizeInputs, rateLimiter, globalErrorHandler } from './middleware/security';
+import { securityHeaders, sanitizeInputs, rateLimiter, globalErrorHandler, corsOriginValidator } from './middleware/security';
 import { prisma } from './db';
 import argon2 from 'argon2';
 
 async function ensureEssentialAccounts() {
   try {
+    const directorInitialPassword = process.env.DIRECTOR_INITIAL_PASSWORD?.trim();
     const director = await prisma.user.findFirst({
       where: { email: 'director@enterprenexsolution.com' }
     });
     if (!director) {
-      const directorHash = await argon2.hash('Enx_sol_121006', { type: argon2.argon2id });
-      await prisma.user.create({
-        data: {
-          email: 'director@enterprenexsolution.com',
-          password: directorHash,
-          name: 'Managing Director',
-          role: 'Super Admin',
-          employeeId: '202600000001',
-          department: 'Executive Board',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          status: 'Active',
-          mustChangePassword: false
-        }
-      });
-      console.log('[DB INIT] Ensured Managing Director account exists and active.');
+      if (directorInitialPassword) {
+        const directorHash = await argon2.hash(directorInitialPassword, { type: argon2.argon2id });
+        await prisma.user.create({
+          data: {
+            email: 'director@enterprenexsolution.com',
+            password: directorHash,
+            name: 'Managing Director',
+            role: 'Super Admin',
+            employeeId: '202600000001',
+            department: 'Executive Board',
+            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+            status: 'Active',
+            mustChangePassword: true
+          }
+        });
+        console.log('[DB INIT] Provisioned Managing Director account from environment configuration.');
+      } else {
+        console.warn('[DB INIT] Managing Director account missing. Set DIRECTOR_INITIAL_PASSWORD to provision.');
+      }
     }
 
+    const hrInitialPassword = process.env.HR_INITIAL_PASSWORD?.trim();
     const hr = await prisma.user.findFirst({
       where: { email: 'hr@enterprenexsolution.com' }
     });
     if (!hr) {
-      const hrHash = await argon2.hash('Enx_sol_121006', { type: argon2.argon2id });
-      await prisma.user.create({
-        data: {
-          email: 'hr@enterprenexsolution.com',
-          password: hrHash,
-          name: 'HR Administrator',
-          role: 'Project Manager',
-          department: 'Human Resources',
-          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-          status: 'Active',
-          mustChangePassword: false
-        }
-      });
-      console.log('[DB INIT] Ensured HR Administrator account exists and active.');
-    }
-
-    const emp = await prisma.employee.findFirst({
-      where: { employeeId: 'ZCX-EMP-0001' }
-    });
-    if (!emp) {
-      await prisma.employee.create({
-        data: {
-          employeeId: 'ZCX-EMP-0001',
-          name: 'POLAMREDDY REVANTH REDDY',
-          email: 'polamreddyrevanth.82@gmail.com',
-          phone: '+919440829762',
-          role: 'Full Stack (Employee)',
-          department: 'Engineering',
-          personalEmail: 'polamreddyrevanth.82@gmail.com',
-          personalPhone: '+919440829762',
-          salaryMonthly: 50000,
-          ctcAnnual: 600000,
-          status: 'Active',
-          approvalStatus: 'Approved',
-          isAccountActivated: true
-        }
-      });
-      console.log('[DB INIT] Ensured employee POLAMREDDY REVANTH REDDY exists.');
-    }
-
-    const empUser = await prisma.user.findFirst({
-      where: { email: 'polamreddyrevanth.82@gmail.com' }
-    });
-    if (!empUser) {
-      const empHash = await argon2.hash('Enx@PDEN995', { type: argon2.argon2id });
-      await prisma.user.create({
-        data: {
-          email: 'polamreddyrevanth.82@gmail.com',
-          employeeId: 'ZCX-EMP-0001',
-          password: empHash,
-          name: 'POLAMREDDY REVANTH REDDY',
-          role: 'Team Member',
-          department: 'Engineering',
-          status: 'Active',
-          mustChangePassword: true
-        }
-      });
-      console.log('[DB INIT] Ensured employee user login exists.');
+      if (hrInitialPassword) {
+        const hrHash = await argon2.hash(hrInitialPassword, { type: argon2.argon2id });
+        await prisma.user.create({
+          data: {
+            email: 'hr@enterprenexsolution.com',
+            password: hrHash,
+            name: 'HR Administrator',
+            role: 'Project Manager',
+            department: 'Human Resources',
+            avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+            status: 'Active',
+            mustChangePassword: true
+          }
+        });
+        console.log('[DB INIT] Provisioned HR Administrator account from environment configuration.');
+      } else {
+        console.warn('[DB INIT] HR Administrator account missing. Set HR_INITIAL_PASSWORD to provision.');
+      }
     }
   } catch (err: any) {
     console.warn('[DB INIT] Note on ensuring essential accounts:', err.message);
@@ -158,7 +124,8 @@ app.use(securityHeaders);
 app.use(rateLimiter({ maxRequests: 500, windowMs: 60 * 1000 })); // 500 reqs/min
 
 app.use(cors({
-  origin: '*',
+  origin: corsOriginValidator,
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));

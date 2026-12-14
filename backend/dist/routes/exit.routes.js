@@ -136,6 +136,15 @@ router.patch('/:id/clearance', auth_1.authenticateToken, (0, auth_1.requireRole)
                     where: { employeeId: existing.employeeId },
                     data: { status: 'Resigned' }
                 });
+                await tx.user.updateMany({
+                    where: {
+                        OR: [
+                            { employeeId: existing.employeeId },
+                            { email: existing.employeeEmail }
+                        ]
+                    },
+                    data: { status: 'Resigned' }
+                });
             }
             return await tx.exitRequest.update({
                 where: { id },

@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { useAdmin } from '../context/AdminContext';
-import { useLanguage } from '../i18n/LanguageContext';
+import { useAdmin } from '../context/useAdmin';
+import { useLanguage } from '../i18n/useLanguage';
 import { SUPPORTED_LANGUAGES } from '../i18n/types';
 import {
   LayoutDashboard,
   Users,
   Briefcase,
-  Layers,
   Target,
   CreditCard,
   UserCheck,
@@ -24,26 +23,22 @@ import {
   Menu,
   ChevronDown,
   LogOut,
-  Camera,
   Sun,
   Moon,
   Languages,
   CheckCircle2,
-  Sparkles,
   Settings,
   X,
   Phone,
   Mail,
   MessageSquare,
-  Lock,
   Shield,
   ArrowLeftRight,
   FileCheck,
   RefreshCw,
   Check,
   ExternalLink,
-  Clock,
-  Activity
+  Clock
 } from 'lucide-react';
 import { QuickCreateModal } from './QuickCreateModal';
 import { ToastContainer } from './ToastContainer';
@@ -63,8 +58,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     projects,
     clients,
     tasks,
-    updateCurrentUser,
-    updateEmployee,
     updateMyContactInfo,
     employees,
     offerLetters,
@@ -222,7 +215,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pendingInvoicesCount = safeInvoices.filter(i => i && i.status === 'Pending').length;
   const newLeadsCount = safeLeads.filter(l => l && l.status === 'New Lead').length;
   const activeProjectsCount = safeProjects.filter(p => p && p.status !== 'Delivered').length;
-  const pendingOffersCount = (offerLetters || []).filter(o => o && o.status === 'Pending Approval').length;
   const candidateOfferPendingCount = (offerLetters || []).filter(o => o && (o.employeeEmail === currentUser?.email || o.employeeId === currentUser?.employeeId) && o.status === 'Sent').length;
   const pendingLeavesCount = (leaves || []).filter(l => l && l.status === 'Pending').length;
   const pendingOnboardingsCount = (employees || []).filter(e => e && (e.status as string) === 'Pending Approval').length;
@@ -850,7 +842,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                             else if (diffMins < 60) timeLabel = `${diffMins}m ago`;
                             else if (diffMins < 1440) timeLabel = `${Math.floor(diffMins / 60)}h ago`;
                             else timeLabel = new Date(n.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
-                          } catch (e) {
+                          } catch {
                             timeLabel = 'Recently';
                           }
                         }

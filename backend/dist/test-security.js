@@ -5,7 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const authSecurity_service_1 = require("./services/authSecurity.service");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
+const auth_1 = require("./middleware/auth");
 async function runSecurityTestSuite() {
     console.log('===============================================================');
     console.log('  EWMS STAFF LOGIN SECURITY SUITE — ENTERPRISE VERIFICATION');
@@ -107,17 +107,17 @@ async function runSecurityTestSuite() {
     }
     // 8. Session Token Verification & Expiration
     console.log('TEST 8: Session Security (JWT Signatures & Expiration)');
-    const validToken = jsonwebtoken_1.default.sign({ id: 'emp-001', role: 'STAFF' }, JWT_SECRET, { expiresIn: '1h' });
-    const expiredToken = jsonwebtoken_1.default.sign({ id: 'emp-001', role: 'STAFF' }, JWT_SECRET, { expiresIn: '-1s' });
+    const validToken = jsonwebtoken_1.default.sign({ id: 'emp-001', role: 'STAFF' }, auth_1.JWT_SECRET, { expiresIn: '1h' });
+    const expiredToken = jsonwebtoken_1.default.sign({ id: 'emp-001', role: 'STAFF' }, auth_1.JWT_SECRET, { expiresIn: '-1s' });
     let validDecoded = false;
     let expiredRejected = false;
     try {
-        jsonwebtoken_1.default.verify(validToken, JWT_SECRET);
+        jsonwebtoken_1.default.verify(validToken, auth_1.JWT_SECRET);
         validDecoded = true;
     }
     catch { }
     try {
-        jsonwebtoken_1.default.verify(expiredToken, JWT_SECRET);
+        jsonwebtoken_1.default.verify(expiredToken, auth_1.JWT_SECRET);
     }
     catch (err) {
         if (err.name === 'TokenExpiredError')

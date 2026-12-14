@@ -456,75 +456,47 @@ export default function ContactPage() {
       `
     };
 
+    void adminEmailPayload;
+    void clientConfirmationPayload;
+
     try {
-      let sentSuccess = false;
+      const sendResp = await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'contact_inquiry',
+          fullName: formData.fullName.trim(),
+          email: formData.email.trim(),
+          phone: formData.phone.trim(),
+          company: formData.company.trim() || 'Individual',
+          address: formData.address.trim(),
+          city: formData.city.trim(),
+          state: formData.state.trim(),
+          country: formData.country.trim(),
+          service: formData.service.trim() || 'General Software Consultation',
+          budget: effectiveBudget,
+          description: formData.description.trim()
+        })
+      });
 
-      // 1. Primary dispatch: Vercel serverless /api/send endpoint
-      try {
-        const sendResp = await fetch('/api/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(adminEmailPayload)
-        });
-        if (sendResp.ok) {
-          sentSuccess = true;
-        }
-      } catch (e) {
-        console.log('Primary /api/send dispatch notice:', e);
-      }
-
-      // 2. Secondary fallback: Direct Resend API or Vite dev proxy
-      if (!sentSuccess) {
-        const apiKey = import.meta.env.VITE_RESEND_API_KEY;
-        const resendEndpoint = apiKey ? 'https://api.resend.com/emails' : '/api/resend/emails';
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (apiKey) {
-          headers['Authorization'] = `Bearer ${apiKey}`;
-        }
-
-        try {
-          const fallbackResp = await fetch(resendEndpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(adminEmailPayload)
-          });
-          if (fallbackResp.ok) {
-            sentSuccess = true;
-          }
-        } catch (e) {
-          console.log('Fallback resend dispatch notice:', e);
-        }
-      }
-
-      // 3. Send Client Confirmation Receipt Email asynchronously
-      try {
-        const apiKey = import.meta.env.VITE_RESEND_API_KEY;
-        fetch('/api/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(clientConfirmationPayload)
-        }).catch(async () => {
-          if (apiKey) {
-            await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
-              },
-              body: JSON.stringify(clientConfirmationPayload)
-            }).catch(() => {});
-          }
-        });
-      } catch (clientErr) {
-        console.log('Client confirmation receipt notice:', clientErr);
+      if (!sendResp.ok) {
+        const errData = await sendResp.json().catch(() => ({}));
+        setIsSubmitting(false);
+        setErrors((prev) => ({
+          ...prev,
+          description: errData?.error || 'Unable to submit inquiry right now. Please try again or email contact@enterprenexsolution.com.'
+        }));
+        return;
       }
 
       setIsSubmitting(false);
       setSubmitted(true);
-    } catch (error: any) {
-      console.error('Error sending email:', error);
+    } catch {
       setIsSubmitting(false);
-      setSubmitted(true);
+      setErrors((prev) => ({
+        ...prev,
+        description: 'Network error while submitting inquiry. Please try again or email contact@enterprenexsolution.com.'
+      }));
     }
   };
 

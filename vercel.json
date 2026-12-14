@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/send",
+      "destination": "/api/send"
+    },
+    {
       "source": "/api/v1/:path*",
       "destination": "https://enterprenex-solutions.onrender.com/api/v1/:path*"
     },

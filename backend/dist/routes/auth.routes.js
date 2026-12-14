@@ -7,13 +7,11 @@ exports.getIdentifierCandidates = void 0;
 const express_1 = require("express");
 const crypto_1 = __importDefault(require("crypto"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
-const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const email_service_1 = require("../services/email.service");
 const authSecurity_service_1 = require("../services/authSecurity.service");
 const router = (0, express_1.Router)();
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
 const GENERIC_AUTH_ERROR = 'Invalid credentials. Please verify your official email or 12-digit Employee ID, and password.';
 /**
  * Normalizes identifier and generates prefix/padding variations
@@ -90,6 +88,10 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                     }
                 });
                 if (emp) {
+                    if (emp.status === 'Resigned' || emp.status === 'Terminated' || emp.status === 'Inactive' || emp.approvalStatus === 'Rejected') {
+                        res.status(403).json({ error: 'Portal access revoked: This employee account has been marked as resigned or deactivated.' });
+                        return;
+                    }
                     const rawPassword = password.trim();
                     const isPassMatch = emp.password ? await (0, authSecurity_service_1.verifyPassword)(rawPassword, emp.password) : false;
                     const isTempMatch = emp.temporaryPassword ? await (0, authSecurity_service_1.verifyPassword)(rawPassword, emp.temporaryPassword) : false;
@@ -207,6 +209,7 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                             where: { id: user.id },
                             data: { password: emp.password, mustChangePassword: false }
                         }).catch(() => { });
+                        user.password = emp.password;
                     }
                 }
             }
@@ -240,6 +243,7 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                         where: { id: user.id },
                         data: { password: modernArgon2Hash }
                     });
+                    user.password = modernArgon2Hash;
                     if (user.employeeId) {
                         await db_1.prisma.employee.updateMany({
                             where: {
@@ -264,15 +268,8 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                     mustChangePassword = true;
                 }
             }
-            // Generate JWT Token
-            const token = jsonwebtoken_1.default.sign({
-                id: user.id,
-                email: user.email,
-                role: user.role,
-                name: user.name,
-                employeeId: user.employeeId,
-                mustChangePassword
-            }, JWT_SECRET, { expiresIn: '7d' });
+            // Generate JWT Token (includes department and credential signature)
+            const token = (0, auth_1.signAuthToken)(user, mustChangePassword);
             // Set Secure, HttpOnly, SameSite Session Cookie
             res.cookie('ewms_session', token, {
                 httpOnly: true,
@@ -367,13 +364,16 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
                 }
             });
             if (emp) {
+                if (emp.status === 'Resigned' || emp.status === 'Terminated' || emp.status === 'Inactive' || emp.approvalStatus === 'Rejected') {
+                    res.status(403).json({ error: 'Portal access revoked: This employee account has been deactivated.' });
+                    return;
+                }
                 const defaultHash = emp.password || await bcryptjs_1.default.hash(prevPass, 10);
                 user = await db_1.prisma.user.upsert({
                     where: { email: emp.email },
                     update: {
                         employeeId: emp.employeeId,
-                        name: emp.name,
-                        status: 'Active'
+                        name: emp.name
                     },
                     create: {
                         email: emp.email,
@@ -391,6 +391,26 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
         }
         if (!user) {
             res.status(404).json({ error: 'User record not found.' });
+            return;
+        }
+        if (user.status !== 'Active') {
+            res.status(403).json({ error: 'Account is inactive or portal access has been revoked.' });
+            return;
+        }
+        const linkedChangeEmp = await db_1.prisma.employee.findFirst({
+            where: {
+                OR: [
+                    ...(user.employeeId ? [{ employeeId: user.employeeId }] : []),
+                    { email: user.email }
+                ]
+            }
+        });
+        if (linkedChangeEmp &&
+            (linkedChangeEmp.status === 'Resigned' ||
+                linkedChangeEmp.status === 'Terminated' ||
+                linkedChangeEmp.status === 'Inactive' ||
+                linkedChangeEmp.approvalStatus === 'Rejected')) {
+            res.status(403).json({ error: 'Portal access revoked: This employee account has been deactivated.' });
             return;
         }
         // Verify previous password matches current password or temporary password
@@ -462,14 +482,13 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
             // ignore
         }
         // Issue refreshed token with mustChangePassword = false
-        const token = jsonwebtoken_1.default.sign({
-            id: updatedUser.id,
-            email: updatedUser.email,
-            role: updatedUser.role,
-            name: updatedUser.name,
-            employeeId: updatedUser.employeeId,
-            mustChangePassword: false
-        }, JWT_SECRET, { expiresIn: '7d' });
+        const token = (0, auth_1.signAuthToken)(updatedUser, false);
+        res.cookie('ewms_session', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
         res.json({
             message: 'Password successfully updated! Workspace unlocked.',
             token,
@@ -587,6 +606,10 @@ router.post('/first-time-setup', async (req, res) => {
             res.status(404).json({ error: 'No pre-existing employee account found. Only Director or HR can create accounts.' });
             return;
         }
+        if (user.status !== 'Active') {
+            res.status(403).json({ error: 'Access Denied: This employee account has been deactivated by corporate administration.' });
+            return;
+        }
         // Validate temporary password (supports Argon2id or legacy bcrypt)
         let isTempValid = false;
         if (emp && emp.temporaryPassword) {
@@ -633,14 +656,13 @@ router.post('/first-time-setup', async (req, res) => {
                 }
             })
         ]);
-        const token = jsonwebtoken_1.default.sign({
-            id: updatedUser.id,
-            email: updatedUser.email,
-            role: updatedUser.role,
-            name: updatedUser.name,
-            employeeId: updatedUser.employeeId,
-            mustChangePassword: false
-        }, JWT_SECRET, { expiresIn: '7d' });
+        const token = (0, auth_1.signAuthToken)(updatedUser, false);
+        res.cookie('ewms_session', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
         res.json({
             message: 'Account successfully activated and password configured.',
             token,
@@ -813,7 +835,26 @@ router.post('/forgot-password', authSecurity_service_1.loginIpRateLimiter, async
             });
             return;
         }
-        // Verify secondary contact: phone or personal/official email
+        // Block inactive, resigned, terminated, rejected, or pending-approval employees from resetting or reactivating via self-service
+        if (user && user.status !== 'Active') {
+            res.status(403).json({
+                error: 'Portal access revoked: This account has been deactivated. Please contact HR Administration.'
+            });
+            return;
+        }
+        if (emp &&
+            (emp.status === 'Resigned' ||
+                emp.status === 'Terminated' ||
+                emp.status === 'Inactive' ||
+                emp.approvalStatus === 'Rejected' ||
+                emp.approvalStatus === 'Pending Approval' ||
+                emp.approvalStatus === 'Pending Director Approval')) {
+            res.status(403).json({
+                error: 'Portal access revoked: Resigned, terminated, inactive, or pending-approval accounts cannot use self-service password recovery.'
+            });
+            return;
+        }
+        // Verify secondary contact: full normalized phone number (>= 10 digits) or exact registered email
         const verificationNormalized = cleanVerification.toLowerCase();
         const verificationDigits = cleanVerification.replace(/\D/g, '');
         const empPhones = [
@@ -825,7 +866,12 @@ router.post('/forgot-password', authSecurity_service_1.loginIpRateLimiter, async
             emp?.personalEmail?.toLowerCase(),
             user?.email?.toLowerCase()
         ].filter(Boolean);
-        const isPhoneMatch = verificationDigits.length >= 6 && empPhones.some(p => p && (p.endsWith(verificationDigits) || verificationDigits.endsWith(p)));
+        const isPhoneMatch = verificationDigits.length >= 10 &&
+            empPhones.some((p) => {
+                if (!p || p.length < 10)
+                    return false;
+                return p === verificationDigits || p.slice(-10) === verificationDigits.slice(-10);
+            });
         const isEmailMatch = empEmails.some(e => e === verificationNormalized);
         if (!isPhoneMatch && !isEmailMatch) {
             res.status(401).json({
@@ -840,20 +886,30 @@ router.post('/forgot-password', authSecurity_service_1.loginIpRateLimiter, async
             res.status(500).json({ error: 'Unable to resolve employee email for password update.' });
             return;
         }
+        const derivedRole = emp
+            ? (emp.role.includes('Director')
+                ? 'Super Admin'
+                : (emp.role.includes('HR') || emp.department === 'Human Resources'
+                    ? 'HR Manager'
+                    : (emp.role.includes('Manager')
+                        ? 'Project Manager'
+                        : (emp.role.includes('Engineer') || emp.role.includes('Developer')
+                            ? 'Developer'
+                            : 'Team Member'))))
+            : 'Team Member';
         await db_1.prisma.$transaction([
             db_1.prisma.user.upsert({
                 where: { email: targetEmail },
                 update: {
                     password: modernHash,
-                    mustChangePassword: false,
-                    status: 'Active'
+                    mustChangePassword: false
                 },
                 create: {
                     email: targetEmail,
                     employeeId: targetEmployeeId || 'TEMP',
                     password: modernHash,
                     name: emp?.name || user?.name || 'Staff Member',
-                    role: 'Team Member',
+                    role: derivedRole,
                     department: emp?.department || 'Engineering',
                     status: 'Active',
                     mustChangePassword: false
@@ -1026,20 +1082,39 @@ router.post('/reset-password-with-token', async (req, res) => {
         res.status(500).json({ error: 'Failed to reset password: ' + error.message });
     }
 });
-// POST /api/auth/activate (Employee Secure Account Activation & Password Setup)
-router.post('/activate', async (req, res) => {
+// POST /api/auth/activate (Employee Secure Account Activation & Password Setup — Requires Temporary Password)
+router.post('/activate', authSecurity_service_1.loginIpRateLimiter, async (req, res) => {
     try {
-        const { identifier, password } = req.body;
+        const { identifier, temporaryPassword, previousPassword, currentPassword, password } = req.body;
         const loginId = (identifier || '').trim();
-        if (!loginId || !password) {
-            res.status(400).json({ error: 'Please enter your assigned Employee ID or registered email, and a secure password.' });
+        const tempPass = (temporaryPassword || previousPassword || currentPassword || '').trim();
+        if (!loginId || !tempPass || !password) {
+            res.status(400).json({
+                error: 'Employee ID/email, temporary password provided by HR Administration, and a new permanent password are required.'
+            });
             return;
         }
-        if (password.length < 8) {
-            res.status(400).json({ error: 'Security policy requires a minimum password length of 8 characters.' });
+        if (password === tempPass) {
+            res.status(400).json({ error: 'Security Policy: New permanent password cannot be identical to your temporary password.' });
             return;
         }
-        // Lookup employee using candidate identifiers
+        const strength = validatePasswordStrength(password);
+        if (!strength.valid) {
+            res.status(400).json({ error: strength.error });
+            return;
+        }
+        const lowerId = loginId.toLowerCase();
+        if (lowerId === 'director@enterprenexsolution.com' ||
+            lowerId === 'director@enterprenex.solutions' ||
+            lowerId === 'hr@enterprenexsolution.com' ||
+            lowerId === 'hr@enterprenex.solutions' ||
+            lowerId === '202600000001') {
+            res.status(403).json({
+                error: 'Access Denied: Administrative accounts (Director & HR) cannot be activated via employee self-service.'
+            });
+            return;
+        }
+        // Lookup employee & existing user using candidate identifiers
         const activateCandidates = (0, exports.getIdentifierCandidates)(loginId);
         const emp = await db_1.prisma.employee.findFirst({
             where: {
@@ -1054,43 +1129,110 @@ router.post('/activate', async (req, res) => {
             res.status(404).json({ error: `Access Denied: No pre-existing employee record found for '${loginId}'. Employees cannot self-create accounts or IDs. Accounts must be created by the Managing Director or HR Administration.` });
             return;
         }
+        const existingUser = await db_1.prisma.user.findFirst({
+            where: {
+                OR: [
+                    { email: emp.email },
+                    { employeeId: emp.employeeId }
+                ]
+            }
+        });
+        if (isAdministrativeUser(existingUser, emp)) {
+            res.status(403).json({
+                error: 'Access Denied: Administrative accounts cannot be activated via employee self-service.'
+            });
+            return;
+        }
+        if (emp.approvalStatus === 'Pending Approval' || emp.approvalStatus === 'Pending Director Approval') {
+            res.status(403).json({
+                error: `Account Pending Approval: Employee ${emp.name} (${emp.employeeId}) is awaiting executive authorization from Managing Director.`
+            });
+            return;
+        }
+        if (emp.approvalStatus === 'Rejected' ||
+            emp.status === 'Resigned' ||
+            emp.status === 'Terminated' ||
+            emp.status === 'Inactive' ||
+            (existingUser && existingUser.status !== 'Active')) {
+            res.status(403).json({
+                error: 'Access Denied: This employee account has been resigned, terminated, deactivated, or rejected.'
+            });
+            return;
+        }
+        // Block takeover of already-activated accounts that no longer have a pending first-time setup
+        if (emp.isAccountActivated && !emp.mustChangePassword && !emp.temporaryPassword && existingUser && !existingUser.mustChangePassword) {
+            res.status(403).json({
+                error: 'Account is already activated. Please use Sign In or Forgot Password.'
+            });
+            return;
+        }
+        // Strictly verify the temporary password issued during HR provisioning
+        let isTempValid = false;
+        if (emp.temporaryPassword) {
+            isTempValid = await (0, authSecurity_service_1.verifyPassword)(tempPass, emp.temporaryPassword);
+        }
+        if (!isTempValid && emp.password) {
+            isTempValid = await (0, authSecurity_service_1.verifyPassword)(tempPass, emp.password);
+        }
+        if (!isTempValid && existingUser?.password) {
+            isTempValid = await (0, authSecurity_service_1.verifyPassword)(tempPass, existingUser.password);
+        }
+        if (!isTempValid) {
+            res.status(401).json({ error: 'Invalid temporary password provided by company.' });
+            return;
+        }
         // Securely hash permanent password with Argon2id
         const hashedPassword = await (0, authSecurity_service_1.hashPassword)(password);
-        // Update Employee record
-        await db_1.prisma.employee.update({
-            where: { id: emp.id },
-            data: {
-                password: hashedPassword,
-                status: 'Active'
-            }
+        const derivedRole = emp.role.includes('Director')
+            ? 'Super Admin'
+            : (emp.role.includes('HR') || emp.department === 'Human Resources'
+                ? 'HR Manager'
+                : (emp.role.includes('Manager')
+                    ? 'Project Manager'
+                    : (emp.role.includes('Engineer') || emp.role.includes('Developer')
+                        ? 'Developer'
+                        : 'Team Member')));
+        // Atomically update Employee and User records
+        const [, user] = await db_1.prisma.$transaction([
+            db_1.prisma.employee.update({
+                where: { id: emp.id },
+                data: {
+                    password: hashedPassword,
+                    temporaryPassword: null,
+                    mustChangePassword: false,
+                    isAccountActivated: true,
+                    accountActivatedAt: emp.accountActivatedAt || new Date(),
+                    status: 'Active'
+                }
+            }),
+            db_1.prisma.user.upsert({
+                where: { email: emp.email },
+                update: {
+                    password: hashedPassword,
+                    employeeId: emp.employeeId,
+                    mustChangePassword: false
+                },
+                create: {
+                    email: emp.email,
+                    password: hashedPassword,
+                    name: emp.name,
+                    employeeId: emp.employeeId,
+                    role: derivedRole,
+                    department: emp.department,
+                    avatar: emp.avatar,
+                    status: 'Active',
+                    mustChangePassword: false
+                }
+            })
+        ]);
+        // Generate JWT Session Token (includes department and credential signature)
+        const token = (0, auth_1.signAuthToken)(user, false);
+        res.cookie('ewms_session', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 7 * 24 * 60 * 60 * 1000
         });
-        // Update or create User login account
-        const user = await db_1.prisma.user.upsert({
-            where: { email: emp.email },
-            update: {
-                password: hashedPassword,
-                employeeId: emp.employeeId,
-                status: 'Active'
-            },
-            create: {
-                email: emp.email,
-                password: hashedPassword,
-                name: emp.name,
-                employeeId: emp.employeeId,
-                role: emp.role.includes('Director') ? 'Super Admin' : (emp.role.includes('Manager') || emp.role.includes('HR')) ? 'Project Manager' : 'Team Member',
-                department: emp.department,
-                avatar: emp.avatar,
-                status: 'Active'
-            }
-        });
-        // Generate JWT Session Token
-        const token = jsonwebtoken_1.default.sign({
-            id: user.id,
-            email: user.email,
-            role: user.role,
-            name: user.name,
-            employeeId: user.employeeId
-        }, JWT_SECRET, { expiresIn: '7d' });
         // Record ISO 27001 Security Audit Log
         try {
             await db_1.prisma.auditLog.create({
@@ -1108,6 +1250,7 @@ router.post('/activate', async (req, res) => {
         res.json({
             message: 'Account successfully activated! Welcome to your individual Enterprenex workspace.',
             token,
+            mustChangePassword: false,
             user: {
                 id: user.id,
                 email: user.email,
@@ -1115,7 +1258,8 @@ router.post('/activate', async (req, res) => {
                 role: user.role,
                 employeeId: user.employeeId,
                 avatar: user.avatar,
-                department: user.department
+                department: user.department,
+                mustChangePassword: false
             }
         });
     }

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   X,
   CheckCircle2,
@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import type { Project, ProjectStatus, Client } from '../types';
 
-export const STAGES: ProjectStatus[] = [
+const STAGES: ProjectStatus[] = [
   'Lead',
   'Proposal',
   'Planning',

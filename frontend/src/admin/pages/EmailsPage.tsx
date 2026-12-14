@@ -1,31 +1,19 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import { api } from '../api/client';
 import {
   Mail,
   Send,
-  Inbox,
   Star,
   Paperclip,
   Search,
   Plus,
-  RefreshCw,
-  Trash2,
   Archive,
   Reply,
-  Forward,
   Printer,
   Download,
-  CheckCircle2,
   X,
-  Clock,
   ShieldCheck,
-  Tag,
-  Building2,
-  User,
-  Check,
-  ExternalLink,
-  ChevronDown,
   ArrowLeftRight
 } from 'lucide-react';
 
@@ -60,7 +48,7 @@ export const EmailsPage: React.FC = () => {
       localStorage.removeItem('ewms_enterprise_emails_v2');
       const saved = localStorage.getItem('ewms_enterprise_emails_v3');
       if (saved) return JSON.parse(saved);
-    } catch (e) { /* ignore */ }
+    } catch { /* ignore */ }
     return INITIAL_EMAILS;
   });
 
@@ -74,9 +62,7 @@ export const EmailsPage: React.FC = () => {
     api.getEmails().then(res => {
       if (res?.emails && res.emails.length > 0) {
         setEmails(res.emails);
-        if (!selectedEmailId && res.emails[0]) {
-          setSelectedEmailId(res.emails[0].id);
-        }
+        setSelectedEmailId(prev => prev || res.emails[0].id);
       }
     }).catch(err => {
       console.warn('Backend getEmails fallback to cached:', err);

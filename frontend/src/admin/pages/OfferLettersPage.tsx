@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   FileText,
   Plus,
@@ -12,16 +12,12 @@ import {
   Printer,
   Download,
   Clock,
-  Briefcase,
   Calendar,
-  Building,
-  DollarSign,
-  User,
   ShieldCheck,
-  AlertCircle,
   X,
   FileCheck
 } from 'lucide-react';
+import { printOfferLetterClean } from '../../utils/offerLetterPdfFallback';
 import type { OfferLetter, OfferLetterStatus } from '../types';
 
 export const OfferLettersPage: React.FC = () => {
@@ -442,8 +438,8 @@ export const OfferLettersPage: React.FC = () => {
                         {/* Download Official PDF */}
                         <button
                           className="btn btn-ghost"
-                          title="Download Official PDF (Server-side Puppeteer)"
-                          onClick={() => downloadOfferLetterPdf(offer.id, offer.offerLetterNo)}
+                          title="Download Official PDF"
+                          onClick={() => downloadOfferLetterPdf(offer.id, offer.offerLetterNo, offer)}
                           style={{ padding: '0.4rem 0.65rem', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem' }}
                         >
                           <Download size={14} /> Download PDF
@@ -972,8 +968,8 @@ export const OfferLettersPage: React.FC = () => {
 
       {/* ── 4. PROFESSIONAL HIGH-DEFINITION PRINT/PDF MODAL ── */}
       {selectedOfferForPreview && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1rem' }}>
-          <div style={{ maxWidth: '850px', width: '100%', maxHeight: '92vh', overflowY: 'auto', background: '#fff', color: '#1e293b', borderRadius: '12px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)', position: 'relative' }}>
+        <div className="offer-modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1rem' }}>
+          <div className="offer-modal-shell" style={{ maxWidth: '850px', width: '100%', maxHeight: '92vh', overflowY: 'auto', background: '#fff', color: '#1e293b', borderRadius: '12px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)', position: 'relative' }}>
             {/* Top Toolbar (Non-printable) */}
             <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', background: '#0f172a', color: '#fff', borderTopLeftRadius: '12px', borderTopRightRadius: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -987,13 +983,13 @@ export const OfferLettersPage: React.FC = () => {
               </div>
               <div style={{ display: 'flex', gap: '0.75rem' }}>
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => printOfferLetterClean(selectedOfferForPreview)}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', border: 'none', padding: '0.45rem 1rem', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}
                 >
                   <Printer size={16} /> Print / Save PDF
                 </button>
                 <button
-                  onClick={() => downloadOfferLetterPdf(selectedOfferForPreview.id, selectedOfferForPreview.offerLetterNo)}
+                  onClick={() => downloadOfferLetterPdf(selectedOfferForPreview.id, selectedOfferForPreview.offerLetterNo, selectedOfferForPreview)}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#059669', color: '#fff', border: 'none', padding: '0.45rem 1rem', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}
                 >
                   <Download size={16} /> Download PDF
@@ -1049,33 +1045,47 @@ export const OfferLettersPage: React.FC = () => {
               const dateObj = new Date(offer.createdAt);
               const formattedDate = `${dateObj.getDate()} ${dateObj.toLocaleString('en-US', { month: 'short' })} ${dateObj.getFullYear()}`;
 
-              const signatoryName = offer.signatoryName || 'Managing Director';
-              const signatoryRole = offer.signatoryRole || 'Operations Officer';
-              const signatoryDepartment = offer.signatoryDepartment || 'HR Team, Enterprenex Solutions Pvt Ltd';
-
               return (
                 <div id="printable-offer-letter" style={{ background: '#f1f5f9', padding: '2rem 1rem', display: 'flex', flexDirection: 'column', gap: '2rem', alignItems: 'center' }}>
                   <style>{`
                     @media print {
                       body * { visibility: hidden !important; }
+                      .offer-modal-backdrop, .offer-modal-shell {
+                        position: static !important;
+                        inset: auto !important;
+                        width: 100% !important;
+                        max-width: none !important;
+                        max-height: none !important;
+                        overflow: visible !important;
+                        background: none !important;
+                        padding: 0 !important;
+                        margin: 0 !important;
+                        box-shadow: none !important;
+                        border-radius: 0 !important;
+                        display: block !important;
+                        backdrop-filter: none !important;
+                      }
                       #printable-offer-letter, #printable-offer-letter * { visibility: visible !important; }
                       #printable-offer-letter {
-                        position: absolute !important;
-                        left: 0 !important;
-                        top: 0 !important;
+                        position: static !important;
                         width: 100% !important;
                         padding: 0 !important;
                         background: none !important;
                         gap: 0 !important;
+                        display: block !important;
                       }
                       .offer-preview-sheet {
                         box-shadow: none !important;
                         border: none !important;
                         margin: 0 !important;
                         width: 100% !important;
-                        min-height: 285mm !important;
+                        max-width: none !important;
+                        min-height: 280mm !important;
                         page-break-after: always !important;
                         padding: 12mm 18mm 12mm 18mm !important;
+                      }
+                      .offer-preview-sheet:last-child {
+                        page-break-after: auto !important;
                       }
                       .no-print { display: none !important; }
                     }

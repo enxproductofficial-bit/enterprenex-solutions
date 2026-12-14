@@ -9,7 +9,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const db_1 = require("./db");
 dotenv_1.default.config();
 const BASE_URL = 'http://localhost:5000';
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
+const auth_1 = require("./middleware/auth");
 const results = [];
 function request(method, path, body, token) {
     return new Promise((resolve, reject) => {
@@ -68,7 +68,7 @@ async function runAllTests() {
         name: 'Managing Director',
         employeeId: '202600000001',
         department: 'Executive Board',
-    }, JWT_SECRET, { expiresIn: '1h' });
+    }, auth_1.JWT_SECRET, { expiresIn: '1h' });
     const employeeToken = jsonwebtoken_1.default.sign({
         id: 'usr-employee-test',
         email: 'engineer.test@enterprenex.solutions',
@@ -76,7 +76,7 @@ async function runAllTests() {
         name: 'Test Engineer',
         employeeId: '202600000099',
         department: 'Engineering',
-    }, JWT_SECRET, { expiresIn: '1h' });
+    }, auth_1.JWT_SECRET, { expiresIn: '1h' });
     const invalidToken = 'ey.invalid.token.signature';
     // 1. Health & Infrastructure
     console.log('--- 1. Testing Core Health & Infrastructure ---');

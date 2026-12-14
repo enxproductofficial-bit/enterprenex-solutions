@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import { Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import { EmployeeTermsModal } from '../../components/EmployeeTermsModal';
 import type { AdminUser } from '../types';
 
 export const AdminLoginPage: React.FC = () => {
-  const { login, employees } = useAdmin();
+  const { login } = useAdmin();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

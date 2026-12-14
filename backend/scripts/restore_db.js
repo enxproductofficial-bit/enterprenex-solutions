@@ -11,10 +11,12 @@ async function restore() {
   const backupFile = path.join(__dirname, '../backups/db_backup_2026-11-28T04-34-26-433Z.json');
   const backup = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
 
-  const directorPass = 'Enx_sol_121006';
+  const directorPass = process.env.DIRECTOR_INITIAL_PASSWORD;
+  const hrPass = process.env.HR_INITIAL_PASSWORD;
+  if (!directorPass || !hrPass) {
+    throw new Error('DIRECTOR_INITIAL_PASSWORD and HR_INITIAL_PASSWORD environment variables are required to restore credentials.');
+  }
   const directorHash = await argon2.hash(directorPass, { type: argon2.argon2id });
-
-  const hrPass = 'Enx_sol_121006';
   const hrHash = await argon2.hash(hrPass, { type: argon2.argon2id });
 
   console.log('[RESTORE] Upserting Director user...');

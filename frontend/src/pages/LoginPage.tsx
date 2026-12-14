@@ -10,17 +10,16 @@ import {
   AlertCircle,
   CheckCircle2,
   ShieldCheck,
-  KeyRound,
-  Phone
+  KeyRound
 } from 'lucide-react';
-import { useAdmin } from '../admin/context/AdminContext';
+import { useAdmin } from '../admin/context/useAdmin';
 import type { UserRole } from '../admin/types';
 import { EmployeeTermsModal } from '../components/EmployeeTermsModal';
 import './register/register.css';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { login, employees, updateEmployee, showToast } = useAdmin();
+  const { login, showToast } = useAdmin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -277,7 +276,7 @@ export const LoginPage: React.FC = () => {
         setStatusMessage('Account successfully activated! Your new permanent password has been set. You may now sign in.');
         showToast?.('Account Activated', 'Your employee workspace has been activated. Please sign in.', 'success');
       }
-    } catch (err: any) {
+    } catch {
       setIsActivating(false);
       setActivateError('Server communication error. Please try again.');
     }

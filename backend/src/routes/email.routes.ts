@@ -188,11 +188,12 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       actor: senderName
     });
 
-    // Real-Time Notification
+    // Real-Time Notification (scoped strictly to sender mailbox)
     await emitNotification({
       type: 'EMAIL_SENT',
       title: `Email Dispatched: ${subject}`,
       message: `Sent to ${recipientEmail} by ${senderName}`,
+      recipientEmail: senderEmail,
       actionUrl: '/admin/emails'
     });
 

@@ -1,12 +1,11 @@
 import React, { useState, useRef } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import { 
   X, Briefcase, Users, Target, FileText, CheckSquare, LifeBuoy, 
   UploadCloud, FileCheck, Maximize2, Minimize2, Plus, Trash2, 
-  Calculator, Building, Calendar, Sparkles, RefreshCw, Layers, ShieldCheck
+  RefreshCw, ShieldCheck
 } from 'lucide-react';
 import type { ProjectStatus, TaskPriority, TaskColumn, VaultDocument } from '../types';
-import { INITIAL_CLIENTS, INITIAL_PROJECTS } from '../data/initialData';
 
 interface QuickCreateModalProps {
   isOpen: boolean;

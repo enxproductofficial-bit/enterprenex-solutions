@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   Plus,
   Search,
@@ -33,8 +33,6 @@ const NINE_STAGE_LIFECYCLE: { stage: TaskColumn; label: string; badge: string; c
   { stage: 'Completed', label: 'Completed', badge: 'adm-badge-success', color: '#059669', desc: 'Production signed-off' },
   { stage: 'Cancelled', label: 'Cancelled', badge: 'adm-badge-neutral', color: '#94a3b8', desc: 'Aborted or superseded' }
 ];
-
-const NINE_STAGE_COLUMNS = NINE_STAGE_LIFECYCLE;
 
 const MODULE_OPTIONS = [
   'Core Engine & Telemetry',
@@ -192,7 +190,7 @@ export const TasksPage: React.FC = () => {
             userActiveRecent: isUserRecent
           })
         });
-      } catch (err) {
+      } catch {
         // Silent background fallback
       }
     }, 60000);
@@ -236,7 +234,7 @@ export const TasksPage: React.FC = () => {
           setActiveSessionId(data.sessionId);
           localStorage.setItem('ewms_active_session_id', data.sessionId);
         }
-      } catch (e) {
+      } catch {
         // Fallback
       }
     }
@@ -274,7 +272,7 @@ export const TasksPage: React.FC = () => {
             activityNote: `Sprint session logged (${formatStopwatch(timerSeconds)})`
           })
         });
-      } catch (e) {
+      } catch {
         // Fallback to context
       }
     }

@@ -8,14 +8,8 @@ import {
   BookOpen,
   ArrowRight,
   CheckCircle2,
-  ExternalLink,
   Layers,
-  Database,
-  Lock,
-  Cpu,
-  BarChart3,
-  Sparkles,
-  Zap
+  Sparkles
 } from 'lucide-react';
 
 interface PlatformProject {

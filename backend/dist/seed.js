@@ -44,8 +44,11 @@ async function seed() {
     }).catch(() => { });
     // 3. Remove all test employee records for fresh production deployment
     await db_1.prisma.employee.deleteMany({}).catch(() => { });
-    // 4. Ensure official administrative accounts exist with initial seed credentials
-    const seedPass = process.env.INITIAL_ADMIN_SEED_PASS || 'Enx_sol_121006';
+    // 4. Ensure official administrative accounts exist with environment-provided seed credentials
+    const seedPass = process.env.INITIAL_ADMIN_SEED_PASS?.trim();
+    if (!seedPass) {
+        throw new Error('INITIAL_ADMIN_SEED_PASS environment variable is required to run database seed.');
+    }
     const defaultPasswordHash = await bcryptjs_1.default.hash(seedPass, 10);
     // Director / Super Admin
     await db_1.prisma.user.upsert({

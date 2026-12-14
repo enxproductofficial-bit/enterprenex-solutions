@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { Lead, LeadStatus, LeadActivity } from '../types';
 
-export const CRM_STAGES: LeadStatus[] = [
+const CRM_STAGES: LeadStatus[] = [
   'New Lead',
   'Contacted',
   'Qualified',

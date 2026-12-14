@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useAdmin, isExcludedWorkforceRecord } from '../context/AdminContext';
-import { useLanguage } from '../i18n/LanguageContext';
+import { useAdmin, isExcludedWorkforceRecord } from '../context/useAdmin';
+import { useLanguage } from '../i18n/useLanguage';
 import {
   Users,
   Briefcase,
@@ -18,29 +18,13 @@ import {
   Calendar,
   CheckSquare,
   ShieldAlert,
-  ArrowRight,
-  Check,
   X,
-  Phone,
   Mail,
   MessageCircle,
-  FolderGit2,
-  Sliders,
   UserCheck,
-  Share2,
-  Award,
-  FileText,
-  Play,
-  Send,
   Coffee,
   ExternalLink,
-  ShieldCheck,
-  Video,
-  Layers,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  MoreHorizontal
+  Video
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Task } from '../types';
@@ -60,8 +44,6 @@ export const DashboardPage: React.FC = () => {
     leaves,
     meetings,
     announcements,
-    offerLetters,
-    notifications,
     currentUser,
     updateLeaveStatus,
     updateTaskStatus,
@@ -80,7 +62,6 @@ export const DashboardPage: React.FC = () => {
 
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [chartPeriod, setChartPeriod] = useState<'30D' | '90D' | '1Y'>('30D');
 
   const isDirector =
     currentUser?.role === 'Super Admin' ||
@@ -144,24 +125,6 @@ export const DashboardPage: React.FC = () => {
          t.assignedTo === currentUser?.name ||
          t.assignedTo === currentUser?.employeeId
   );
-  const myTasksDueToday = myTasks.filter(t => t.dueDate === todayStr && t.status !== 'Completed' && t.status !== 'Approved');
-  const myOverdueTasks = myTasks.filter(t => t.dueDate < todayStr && t.status !== 'Completed' && t.status !== 'Approved' && t.status !== 'Cancelled');
-  const myTasksInReview = myTasks.filter(t => t.status === 'In Review');
-  const myTasksRevisionReq = myTasks.filter(t => t.status === 'Revision Required' || t.status === 'Changes Required');
-  const myTasksInProgress = myTasks.filter(t => t.status === 'In Progress');
-  const myTasksCompleted = myTasks.filter(t => t.status === 'Completed' || t.status === 'Approved');
-  const myLoggedHoursTotal = Math.round(myTasks.reduce((acc, t) => acc + (Number(t.loggedHours) || 0), 0) * 10) / 10;
-  const mySprintHoursTotal = Math.round((myLoggedHoursTotal + 24) * 10) / 10;
-
-  const myAssignedProjects = safeProjects.filter(p =>
-    myTasks.some(t => t.projectName === p.title) ||
-    p.status === 'Development' ||
-    p.status === 'Planning'
-  );
-
-  const myLeaves = safeLeaves.filter(
-    l => l.employeeName === currentEmpProfile.name || l.employeeName === currentUser?.name
-  );
 
   // Employee Workspace Interactive States
   const [selectedTaskForPreview, setSelectedTaskForPreview] = useState<Task | null>(null);
@@ -186,10 +149,6 @@ export const DashboardPage: React.FC = () => {
 
   const [showOneOnOneModal, setShowOneOnOneModal] = useState<boolean>(false);
   const [oneOnOneTopicInput, setOneOnOneTopicInput] = useState<string>('');
-
-  // PixelPlan Compact Calendar State
-  const [calendarSelectedDate, setCalendarSelectedDate] = useState<number>(17);
-  const [calendarMonthName, setCalendarMonthName] = useState<string>('October 2026');
 
   const formatStopwatch = (totalSecs: number) => {
     const hrs = Math.floor(totalSecs / 3600);
@@ -313,18 +272,6 @@ export const DashboardPage: React.FC = () => {
     : 0;
 
 
-  // ── EWMS Enhanced Onboarding, Offer Letter & Task Monitoring Telemetry ──
-  const pendingOnboardingCount = safeEmployees.filter(e => e.approvalStatus === 'Pending Approval' || e.approvalStatus === 'Pending Director Approval').length;
-  const totalOfferCount = (offerLetters || []).length;
-  const pendingOfferCount = (offerLetters || []).filter(o => o.status === 'Pending Approval').length;
-  const approvedOfferCount = (offerLetters || []).filter(o => o.status === 'Approved').length;
-  const rejectedOfferCount = (offerLetters || []).filter(o => o.status === 'Rejected').length;
-  const totalTasksCount = safeTasks.length;
-  const pendingTasksCount = safeTasks.filter(t => t.status === 'Assigned' || t.status === 'Accepted' || t.status === 'To Do' || t.status === 'Backlog').length;
-  const inProgressTasksCount = safeTasks.filter(t => t.status === 'In Progress').length;
-  const underReviewTasksCount = safeTasks.filter(t => t.status === 'Under Review' || t.status === 'In Review').length;
-  const completedTasksCount = safeTasks.filter(t => t.status === 'Completed' || t.status === 'Approved' || t.status === 'Done').length;
-
   // ── Manager Dashboard Telemetry (Jyothi Anbhule Specification) ──
   const tasksDueToday = safeTasks.filter(
     t => t.dueDate === todayStr && t.status !== 'Completed' && t.status !== 'Approved'
@@ -341,19 +288,7 @@ export const DashboardPage: React.FC = () => {
   const pendingEmpApprovals = safeEmployees.filter(e => e.approvalStatus === 'Pending Director Approval');
 
   const availableMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) < 70);
-  const optimalMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) >= 70 && (e.workloadPercentage || 0) <= 90);
   const highLoadMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) > 90);
-
-  // Revenue Chart Data
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
-  const revenueChartData = months.map(m => {
-    return {
-      month: m,
-      amount: monthlyRevenue > 0 ? Math.round(monthlyRevenue / months.length) : 0,
-      target: monthlyRevenue > 0 ? Math.round((monthlyRevenue * 1.2) / months.length) : 0
-    };
-  });
-  const maxAmount = Math.max(...revenueChartData.map(d => Math.max(d.amount, d.target)), 100000);
 
   return (
     <div>

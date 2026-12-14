@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import type { LeaveRequest, SupportTicket } from '../types';
 import {
   User, Briefcase, Clock, Calendar, MessageCircle,

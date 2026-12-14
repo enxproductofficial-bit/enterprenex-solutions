@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import { CheckCircle2, AlertCircle, Info, XCircle, X } from 'lucide-react';
 
 export const ToastContainer: React.FC = () => {

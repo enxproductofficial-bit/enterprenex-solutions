@@ -1,18 +1,12 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useAdmin } from '../context/AdminContext';
-import { useLanguage } from '../i18n/LanguageContext';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useAdmin } from '../context/useAdmin';
+import { useLanguage } from '../i18n/useLanguage';
 import {
   Sparkles,
   X,
   Send,
   Bot,
-  User,
-  Clock,
-  Calendar,
-  ShieldCheck,
-  CheckCircle2,
   Trash2,
-  ChevronRight,
   Maximize2,
   Minimize2
 } from 'lucide-react';
@@ -26,7 +20,7 @@ interface ChatMessage {
 }
 
 export const AiChatbotWidget: React.FC = () => {
-  const { currentUser, leaves, attendance, tasks, employees } = useAdmin();
+  const { currentUser, leaves, tasks } = useAdmin();
   const { language, t } = useLanguage();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -36,7 +30,7 @@ export const AiChatbotWidget: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Initial greeting based on active language (Supports all 10 languages)
-  const getGreeting = () => {
+  const getGreeting = useCallback(() => {
     const name = currentUser?.name || 'Colleague';
     switch (language) {
       case 'hi':
@@ -60,7 +54,7 @@ export const AiChatbotWidget: React.FC = () => {
       default:
         return `Hello **${name}**! I am your **Enterprenex EWMS AI Copilot**. How can I assist you with your leave balances, shift rules, assigned deliverables, payroll calculations, or corporate compliance policies today?`;
     }
-  };
+  }, [currentUser?.name, language]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -86,7 +80,7 @@ export const AiChatbotWidget: React.FC = () => {
       }
       return prev;
     });
-  }, [language, currentUser?.name]);
+  }, [language, getGreeting]);
 
   // Scroll to bottom on new message
   useEffect(() => {
@@ -109,8 +103,6 @@ export const AiChatbotWidget: React.FC = () => {
       const pendingCount = userLeaves.filter(l => l.status === 'Pending').length;
 
       const casualQuota = 12;
-      const sickQuota = 8;
-      const earnedQuota = 15;
       const remainingCasual = Math.max(0, casualQuota - approvedCount);
 
       if (language === 'hi') {

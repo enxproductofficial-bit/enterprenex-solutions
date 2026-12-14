@@ -1,5 +1,5 @@
 import React, { useState, Suspense, lazy } from 'react';
-import { useAdmin } from '../context/AdminContext';
+import { useAdmin } from '../context/useAdmin';
 import {
   Plus,
   Search,
@@ -10,13 +10,11 @@ import {
   FileCheck,
   Send,
   Printer,
-  Download,
   Building2,
   Users,
   Receipt,
   Calendar,
   DollarSign,
-  Wallet,
   ArrowUpRight,
   ArrowDownRight,
   Clock,
@@ -24,8 +22,6 @@ import {
   CheckCheck,
   FileText,
   AlertTriangle,
-  Layers,
-  Briefcase,
   Maximize2,
   Minimize2,
   Trash2,
@@ -33,7 +29,6 @@ import {
 } from 'lucide-react';
 import type { Invoice, ExpenseRecord, Employee } from '../types';
 import { COMPANY_LOGO_BASE64, COMPANY_SEAL_BASE64, COMPANY_WATERMARK_BASE64 } from '../data/companyLogo';
-import { INITIAL_CLIENTS, INITIAL_PROJECTS } from '../data/initialData';
 
 const InvoicePreviewDrawer = lazy(() =>
   import('../components/InvoicePreviewDrawer').then(m => ({ default: m.InvoicePreviewDrawer }))
@@ -140,14 +135,14 @@ export const FinancePage: React.FC = () => {
   ]);
 
   // Approved Employee Reimbursements State
-  const [reimbursements, setReimbursements] = useState([
+  const [reimbursements] = useState([
     { id: 'rm-1', employee: 'Rahul Sharma', title: 'Client Onsite Solution Architecture (Bangalore Hub)', amount: 14850, receiptAttached: true, status: 'Approved', approvedBy: 'Managing Director', disburseDate: '2026-10-25' },
     { id: 'rm-2', employee: 'Ananya Verma', title: 'AWS Certified Solutions Architect Official Exam Fee', amount: 12500, receiptAttached: true, status: 'Approved', approvedBy: 'Jyoti (PM)', disburseDate: '2026-10-25' },
     { id: 'rm-3', employee: 'Devendra K.', title: 'Client Dinner & Partner Engagement Hospitality', amount: 8400, receiptAttached: true, status: 'Pending Approval', approvedBy: 'Managing Director', disburseDate: '2026-11-01' }
   ]);
 
   // Purchase Orders (PO) State
-  const [purchaseOrders, setPurchaseOrders] = useState([
+  const [purchaseOrders] = useState([
     { id: 'PO-2026-081', vendor: 'Amazon Web Services (AWS)', item: 'Annual Reserved Cloud Instances & Kubernetes Cluster', amount: 2520000, status: 'Executed', date: '2026-08-15', authorizedBy: 'Managing Director' },
     { id: 'PO-2026-084', vendor: 'GitHub Enterprise Inc.', item: 'Enterprise Suite Tier 2 (50 CI/CD Developer Seats)', amount: 780000, status: 'Active', date: '2026-09-01', authorizedBy: 'Managing Director' },
     { id: 'PO-2026-089', vendor: 'CyberSecurity SOC 2 Auditor', item: 'Type II Attestation & Institutional Pen Test Audit', amount: 450000, status: 'In Review', date: '2026-10-10', authorizedBy: 'Managing Director' }
@@ -168,8 +163,6 @@ export const FinancePage: React.FC = () => {
   const [fDocNumber, setFDocNumber] = useState('INV-2026-' + Math.floor(1000 + Math.random() * 9000));
   const [fClientId, setFClientId] = useState(safeClients[0]?.id || '');
   const [fProjectId, setFProjectId] = useState(safeProjects[0]?.id || '');
-  const [fAmount, setFAmount] = useState(500000);
-  const [fDesc, setFDesc] = useState('Enterprise Milestone Delivery & Software Services');
   const [fDueDate, setFDueDate] = useState('2026-03-15');
   const [fType, setFType] = useState<Invoice['type']>('Tax Invoice');
   const [fGstType, setFGstType] = useState<'intra' | 'inter' | 'zero'>('intra');

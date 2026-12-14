@@ -1,6 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { useAdmin } from '../context/AdminContext';
-import { useLanguage } from '../i18n/LanguageContext';
+import { useAdmin } from '../context/useAdmin';
+import { useLanguage } from '../i18n/useLanguage';
 
 const EmployeePreviewDrawer = lazy(() =>
   import('../components/EmployeePreviewDrawer').then(m => ({ default: m.EmployeePreviewDrawer }))
@@ -39,14 +39,13 @@ import {
   MessageSquare,
   MessageCircle,
   GraduationCap,
-  Briefcase,
   UserCheck,
   UserX
 } from 'lucide-react';
 import { COMPANY_LOGO_BASE64, COMPANY_SEAL_BASE64, COMPANY_WATERMARK_BASE64, ROHIT_SIGNATURE_BASE64 } from '../data/companyLogo';
 import type { Employee, LeaveRequest, AttendanceRecord } from '../types';
 
-export const ENTERPRENEX_HOLIDAYS_2026 = [
+const ENTERPRENEX_HOLIDAYS_2026 = [
   { name: 'Republic Day', date: '26 Jan 2026', day: 'Monday', type: 'National Holiday' },
   { name: 'Maha Shivratri', date: '15 Feb 2026', day: 'Sunday', type: 'Festival' },
   { name: 'Holi (Rang Panchami)', date: '25 Mar 2026', day: 'Wednesday', type: 'Festival' },
@@ -62,7 +61,7 @@ export const ENTERPRENEX_HOLIDAYS_2026 = [
   { name: 'Christmas Day', date: '25 Dec 2026', day: 'Friday', type: 'Festival' }
 ];
 
-export const ENTERPRENEX_POLICIES = [
+const ENTERPRENEX_POLICIES = [
   {
     code: 'EPX-POL-001',
     title: 'Code of Business Conduct & Ethics (2026)',
@@ -696,7 +695,6 @@ export const TeamPage: React.FC = () => {
   const [probationPeriod, setProbationPeriod] = useState('3 Months');
   const [resumeUrl, setResumeUrl] = useState('');
   const [resumeName, setResumeName] = useState('');
-  const [activatedCredentials, setActivatedCredentials] = useState<{ name: string; email: string; password?: string; role: string } | null>(null);
   const [empId, setEmpId] = useState('');
   const [empPassword, setEmpPassword] = useState('');
   const [showEmpPassword, setShowEmpPassword] = useState(false);
@@ -1193,7 +1191,7 @@ export const TeamPage: React.FC = () => {
     const finalAadhaar = aadhaarNumber.trim().replace(/\D/g, '');
 
     // Newly created employees are Approved and Active immediately for instant portal login
-    const initialApprovalStatus: 'Approved' = 'Approved';
+    const initialApprovalStatus = 'Approved' as const;
     const finalAvatar =
       avatarPreview || avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
 
@@ -1268,15 +1266,7 @@ export const TeamPage: React.FC = () => {
       });
     }
 
-    if (initialApprovalStatus === 'Pending Director Approval') {
-      showToast(
-        'Employee Registered - Awaiting Director Approval',
-        `Employee ID ${finalEmpId} added. Temporary Password: ${finalPassword}. Awaiting Director approval.`,
-        'info'
-      );
-    } else {
-      showToast('Employee Added', `Employee ID: ${finalEmpId} | Temp Password: ${finalPassword}. First-time password setup is required on login.`, 'success');
-    }
+    showToast('Employee Added', `Employee ID: ${finalEmpId} | Temp Password: ${finalPassword}. First-time password setup is required on login.`, 'success');
 
     setShowAddModal(false);
     setName('');

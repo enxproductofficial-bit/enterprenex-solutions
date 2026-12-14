@@ -70,9 +70,27 @@ function getSignatureBase64(): string {
   return '';
 }
 
-export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Buffer> => {
-  const browser = await puppeteer.launch({
+/**
+ * Resolves an available Chrome/Chromium executable before falling back to Puppeteer's managed binary.
+ */
+async function launchPdfBrowser() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_BIN,
+    process.env.CHROME_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
+  ].filter((p): p is string => Boolean(p && p.trim()));
+
+  const executablePath = candidates.find((p) => fs.existsSync(p));
+
+  return puppeteer.launch({
     headless: true,
+    ...(executablePath ? { executablePath } : {}),
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -82,6 +100,189 @@ export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Bu
       '--disable-extensions'
     ]
   });
+}
+
+function escapePdfText(input: string): string {
+  return String(input || '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function wrapTextLines(text: string, maxChars: number): string[] {
+  const words = String(text || '').trim().split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+  for (const w of words) {
+    if (!current) {
+      current = w;
+    } else if (current.length + 1 + w.length <= maxChars) {
+      current += ' ' + w;
+    } else {
+      lines.push(current);
+      current = w;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [''];
+}
+
+interface PdfLineSpec {
+  text: string;
+  size?: number;
+  bold?: boolean;
+  align?: 'left' | 'center' | 'right';
+  colorRgb?: string;
+  gapAfter?: number;
+}
+
+/**
+ * Pure-Node fallback PDF 1.4 builder used when Chromium/Puppeteer is unavailable in constrained cloud containers.
+ */
+function buildFallbackOfferLetterPdf(offer: OfferLetterData): Buffer {
+  const dateObj = new Date(offer.createdAt);
+  const formattedDate = isNaN(dateObj.getTime())
+    ? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : `${dateObj.getDate()} ${dateObj.toLocaleString('en-US', { month: 'short' })} ${dateObj.getFullYear()}`;
+
+  const department = offer.department && offer.department !== 'Engineering' ? offer.department : 'IT';
+  const durationText = offer.probationPeriod || '3 (Three) Months from the Date of Joining';
+  const reportingTo = offer.reportingManager || 'Managing Director';
+  const placeOfJoining = offer.placeOfJoining || 'chh sambhajinagar,Maharashtra,india';
+  const workMode = offer.workMode || 'online';
+  const workingHours = offer.workingHours || '4 to 6 hours per day, as assigned by the Reporting Manager';
+  const workingDays = offer.workingDays || 'Monday - saturday';
+  const address = offer.candidateAddress || 'Burdwan, West Bengal';
+  const startDate = offer.joiningDate || formattedDate;
+  const stipendText = 'This is an unpaid internship. No monetary compensation shall be provided for the duration of the internship.';
+  const empNameUpper = (offer.employeeName || 'Candidate').toUpperCase();
+
+  const headerLines: PdfLineSpec[] = [
+    { text: 'ENTERPRENEX SOLUTIONS PVT LTD', size: 16, bold: true, align: 'center', colorRgb: '0.06 0.09 0.16', gapAfter: 16 },
+    { text: 'www.enterprenexsolution.com', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 18 }
+  ];
+
+  const page1Lines: PdfLineSpec[] = [
+    ...headerLines,
+    { text: `Date: ${formattedDate}`, size: 10, bold: true, align: 'right', gapAfter: 16 },
+    { text: 'To,', size: 10, bold: true, gapAfter: 13 },
+    { text: empNameUpper, size: 10, bold: true, gapAfter: 13 },
+    { text: address, size: 10, gapAfter: 18 },
+    { text: 'OFFER LETTER FOR INTERNSHIP', size: 12, bold: true, align: 'center', gapAfter: 18 },
+    { text: `Dear ${empNameUpper},`, size: 10, bold: true, gapAfter: 14 },
+    ...wrapTextLines(
+      `We are pleased to offer you the position of ${offer.designation} at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your internship.`,
+      92
+    ).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    { text: '', gapAfter: 6 },
+    { text: 'INTERNSHIP DETAILS', size: 10.5, bold: true, gapAfter: 15 },
+    { text: `Intern Name: ${empNameUpper}`, size: 9.5, gapAfter: 13 },
+    { text: `Intern ID: ${offer.employeeId || offer.offerLetterNo}`, size: 9.5, gapAfter: 13 },
+    { text: `Position / Role: ${offer.designation}`, size: 9.5, gapAfter: 13 },
+    { text: `Department: ${department}`, size: 9.5, gapAfter: 13 },
+    { text: `Reporting To: ${reportingTo}`, size: 9.5, gapAfter: 13 },
+    { text: `Place of Joining: ${placeOfJoining}`, size: 9.5, gapAfter: 13 },
+    { text: `Work Mode: ${workMode}`, size: 9.5, gapAfter: 13 },
+    { text: `Duration: ${durationText}`, size: 9.5, gapAfter: 13 },
+    { text: `Start Date: ${startDate}`, size: 9.5, gapAfter: 13 },
+    { text: `Working Hours: ${workingHours}`, size: 9.5, gapAfter: 13 },
+    { text: `Working Days: ${workingDays}`, size: 9.5, gapAfter: 13 },
+    ...wrapTextLines(`Stipend: ${stipendText}`, 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    { text: '', gapAfter: 6 },
+    { text: 'TERMS & GENERAL POLICIES', size: 10.5, bold: true, gapAfter: 14 },
+    ...wrapTextLines(`* This internship is for a fixed period of ${durationText} and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.`, 92).map((l) => ({ text: l, size: 9, gapAfter: 12 })),
+    ...wrapTextLines('* The intern is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.', 92).map((l) => ({ text: l, size: 9, gapAfter: 12 })),
+    ...wrapTextLines('* All work, content, code, designs, strategies, documents, and materials created during the internship shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.', 92).map((l) => ({ text: l, size: 9, gapAfter: 12 }))
+  ];
+
+  const page2Lines: PdfLineSpec[] = [
+    ...headerLines,
+    ...wrapTextLines('* The intern shall maintain strict confidentiality regarding the Company business information, client data, internal tools, and processes during and after the internship period.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    ...wrapTextLines('* The intern shall not engage in any activity that conflicts with the interests of the Company or share confidential information with third parties.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    ...wrapTextLines('* Either party (the Company or the Intern) may terminate this internship by providing 10 (ten) days written notice to the other party.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    ...wrapTextLines('* In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the internship without prior notice.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    { text: '', gapAfter: 8 },
+    { text: 'ON SUCCESSFUL COMPLETION', size: 10.5, bold: true, gapAfter: 14 },
+    ...wrapTextLines('Upon successful completion of the internship period and satisfactory performance, the intern shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 13 })),
+    { text: '', gapAfter: 8 },
+    { text: 'ACCEPTANCE', size: 10.5, bold: true, gapAfter: 14 },
+    ...wrapTextLines('Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the internship offer.', 92).map((l) => ({ text: l, size: 9.5, gapAfter: 16 })),
+    { text: 'For Enterprenex Solutions Pvt Ltd,', size: 10, bold: true, gapAfter: 24 },
+    { text: offer.signatoryName || 'Managing Director', size: 10.5, bold: true, gapAfter: 13 },
+    { text: offer.signatoryRole || 'Operations Officer', size: 9.5, gapAfter: 13 },
+    { text: offer.signatoryDepartment || 'HR Team, Enterprenex Solutions Pvt Ltd', size: 9.5, gapAfter: 24 },
+    { text: 'Acceptance by Intern', size: 10, bold: true, gapAfter: 16 },
+    { text: 'Signature: ______________________________', size: 9.5, gapAfter: 16 },
+    { text: 'Name: ___________________________________', size: 9.5, gapAfter: 16 },
+    { text: 'Date: ___________________________________', size: 9.5, gapAfter: 16 }
+  ];
+
+  const renderPageStream = (specs: PdfLineSpec[], pageNum: number): string => {
+    const cmds: string[] = [];
+    let y = 790;
+    const leftMargin = 52;
+    const pageWidth = 595;
+
+    for (const spec of specs) {
+      const size = spec.size ?? 10;
+      const font = spec.bold ? '/F2' : '/F1';
+      const color = spec.colorRgb ?? '0.10 0.12 0.16';
+      if (spec.text) {
+        const approxWidth = spec.text.length * size * 0.48;
+        let x = leftMargin;
+        if (spec.align === 'center') x = Math.max(leftMargin, (pageWidth - approxWidth) / 2);
+        else if (spec.align === 'right') x = Math.max(leftMargin, pageWidth - leftMargin - approxWidth);
+        cmds.push(`BT ${font} ${size} Tf ${color} rg 1 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)} Tm (${escapePdfText(spec.text)}) Tj ET`);
+      }
+      y -= spec.gapAfter ?? 14;
+    }
+
+    // Gold footer bar and corporate footer
+    cmds.push('0.76 0.55 0.22 RG 1.5 w 52 68 m 543 68 l S');
+    cmds.push('BT /F1 8 Tf 0.28 0.33 0.41 rg 1 0 0 1 135 55 Tm (enterprenexsolutionpvtltd@gmail.com | +91-9226860060) Tj ET');
+    cmds.push('BT /F1 8 Tf 0.28 0.33 0.41 rg 1 0 0 1 85 43 Tm (Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136) Tj ET');
+    cmds.push(`BT /F1 8 Tf 0.45 0.50 0.58 rg 1 0 0 1 272 28 Tm (Page ${pageNum} of 2) Tj ET`);
+    return cmds.join('\n');
+  };
+
+  const stream1 = renderPageStream(page1Lines, 1);
+  const stream2 = renderPageStream(page2Lines, 2);
+
+  const objects: string[] = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R >> endobj',
+    '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 8 0 R >> endobj',
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+    '6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+    `7 0 obj << /Length ${Buffer.byteLength(stream1, 'utf8')} >> stream\n${stream1}\nendstream endobj`,
+    `8 0 obj << /Length ${Buffer.byteLength(stream2, 'utf8')} >> stream\n${stream2}\nendstream endobj`
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj + '\n';
+  }
+  const xrefPos = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+  return Buffer.from(pdf, 'utf8');
+}
+
+export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Buffer> => {
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    browser = await launchPdfBrowser();
+  } catch (launchErr: any) {
+    console.warn('[PDF] Puppeteer browser unavailable, using pure-Node fallback PDF:', launchErr?.message || launchErr);
+    return buildFallbackOfferLetterPdf(offer);
+  }
 
   try {
     const page = await browser.newPage();
@@ -558,8 +759,11 @@ export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Bu
     });
 
     return Buffer.from(pdfBuffer);
+  } catch (renderErr: any) {
+    console.warn('[PDF] Puppeteer page render failed, falling back to pure-Node PDF:', renderErr?.message || renderErr);
+    return buildFallbackOfferLetterPdf(offer);
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 };
 
@@ -584,17 +788,7 @@ export interface PayslipPdfData {
 }
 
 export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> => {
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--no-first-run',
-      '--disable-extensions'
-    ]
-  });
+  const browser = await launchPdfBrowser();
 
   try {
     const page = await browser.newPage();
@@ -690,7 +884,7 @@ export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> 
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     return Buffer.from(pdfBuffer);
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 };
 
@@ -704,17 +898,7 @@ export interface RelievingPdfData {
 }
 
 export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promise<Buffer> => {
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--no-first-run',
-      '--disable-extensions'
-    ]
-  });
+  const browser = await launchPdfBrowser();
 
   try {
     const page = await browser.newPage();
@@ -774,6 +958,6 @@ export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promis
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     return Buffer.from(pdfBuffer);
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 };

@@ -31,7 +31,7 @@ const DEFAULT_KEYWORDS = [
 /**
  * Standard Organization Schema for Enterprenex Solutions Pvt. Ltd. (GEO Citation)
  */
-export const ENTERPRENEX_ORGANIZATION_SCHEMA = {
+const ENTERPRENEX_ORGANIZATION_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   '@id': `${BASE_URL}/#organization`,
@@ -71,7 +71,7 @@ export const ENTERPRENEX_ORGANIZATION_SCHEMA = {
 /**
  * ProfessionalService & LocalBusiness Schema
  */
-export const ENTERPRENEX_LOCAL_BUSINESS_SCHEMA = {
+const ENTERPRENEX_LOCAL_BUSINESS_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'ProfessionalService',
   '@id': `${BASE_URL}/#service`,

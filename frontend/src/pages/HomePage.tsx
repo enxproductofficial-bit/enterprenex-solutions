@@ -3,7 +3,8 @@ import ServicesSection from '../components/ServicesSection';
 import PortfolioSection from '../components/PortfolioSection';
 import TechStackSection from '../components/TechStackSection';
 import ProcessSection from '../components/ProcessSection';
-import FaqSection, { getFaqPageJsonLd } from '../components/FaqSection';
+import FaqSection from '../components/FaqSection';
+import { getFaqPageJsonLd } from '../data/faqData';
 import CTABanner from '../components/CTABanner';
 import SEOHead from '../components/SEOHead';
 

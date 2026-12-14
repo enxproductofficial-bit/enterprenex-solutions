@@ -127,31 +127,18 @@ export const RegisterPage: React.FC = () => {
 
   const dispatchOtpEmail = async (targetEmail: string, code: string) => {
     setIsSendingOtp(true);
-    const apiKey = import.meta.env.VITE_RESEND_API_KEY;
     try {
-      const res = await fetch('https://api.resend.com/emails', {
+      const res = await fetch('/api/send', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          from: 'Enterprenex Solutions <onboarding@resend.dev>',
-          to: [targetEmail.trim()],
-          subject: `🔐 Your Enterprenex Verification Code: ${code}`,
-          html: `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 30px; max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
-              <h2 style="color: #0f172a; margin-top: 0; font-size: 22px;">Enterprenex Solutions</h2>
-              <p style="color: #475569; font-size: 15px;">Hello <strong>${fullName || 'Colleague'}</strong>,</p>
-              <p style="color: #475569; font-size: 15px;">Use the following 6-digit one-time verification code to activate your <strong>${currentRoleData.title}</strong> workspace:</p>
-              <div style="background: #ecfdf5; border: 2px dashed #059669; padding: 18px; border-radius: 12px; text-align: center; margin: 24px 0;">
-                <span style="font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #047857; font-family: monospace;">${code}</span>
-              </div>
-              <p style="color: #64748b; font-size: 13px;">This security code will expire in 10 minutes. If you did not request this registration, you can safely ignore this email.</p>
-              <hr style="border: none; border-top: 1px solid #f1f5f9; margin: 20px 0;" />
-              <p style="color: #94a3b8; font-size: 12px; margin: 0;">Enterprenex Solutions Pvt Ltd • Enterprise Workspace Platform</p>
-            </div>
-          `,
+          type: 'otp_verification',
+          email: targetEmail.trim(),
+          fullName: fullName || 'Colleague',
+          roleTitle: currentRoleData.title,
+          code,
         }),
       });
 
@@ -159,7 +146,7 @@ export const RegisterPage: React.FC = () => {
       if (res.ok) {
         setOtpDeliveryStatus('delivered');
       } else {
-        // Resend sandbox limitation or unverified domain
+        // Server email endpoint unavailable or sandbox mode active
         setOtpDeliveryStatus('sandbox_mode');
       }
     } catch {

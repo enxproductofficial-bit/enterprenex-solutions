@@ -6,7 +6,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const puppeteer_1 = __importDefault(require("puppeteer"));
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
-const JWT_SECRET = process.env.JWT_SECRET || 'enterprenex_enterprise_jwt_secret_2026_super_secure';
 async function verifyFrontend() {
     console.log('===============================================================');
     console.log('🌐 ENTERPRENEX EWMS FRONTEND AUTOMATED E2E VERIFICATION');
