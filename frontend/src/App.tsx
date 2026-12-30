@@ -87,29 +87,26 @@ function AdminRouteGuard({ children, allowedRoles, moduleName = 'This Module' }:
   }
 
   const userRole = (currentUser.role || '') as string;
-  const userEmail = (currentUser.email || '').toLowerCase();
 
   const isDirector =
     userRole === 'Super Admin' ||
+    userRole === 'Director' ||
     userRole === 'Director / CEO' ||
-    userRole.includes('Director') ||
-    userRole.includes('CMD') ||
-    userEmail.includes('director');
+    userRole === 'Managing Director' ||
+    userRole === 'CEO' ||
+    userRole === 'CMD';
 
   const isManager =
     isDirector ||
     userRole === 'Project Manager' ||
     userRole === 'Manager' ||
-    userRole.includes('Manager') ||
-    userEmail.includes('manager');
+    userRole === 'Team Lead';
 
   const isHR =
     isDirector ||
     userRole === 'HR Manager' ||
     userRole === 'HR' ||
-    userRole.includes('HR') ||
-    currentUser.department === 'Human Resources' ||
-    userEmail.includes('hr');
+    (userRole === 'Project Manager' && currentUser.department === 'Human Resources');
 
   // Director has universal access across all modules
   if (isDirector) {

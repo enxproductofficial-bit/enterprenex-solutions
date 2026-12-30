@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const security_service_1 = require("../services/security.service");
 const crypto_1 = __importDefault(require("crypto"));
 const router = (0, express_1.Router)();
@@ -13,18 +14,10 @@ const router = (0, express_1.Router)();
 router.get('/', auth_1.authenticateToken, async (req, res) => {
     try {
         const { category, employeeId, accessPermission } = req.query;
-        const userRole = req.user?.role || '';
-        const userEmail = (req.user?.email || '').toLowerCase();
         const userEmpId = req.user?.employeeId;
-        const isDirector = userRole === 'Super Admin' ||
-            userRole === 'Director' ||
-            userRole === 'Managing Director';
-        const isHR = isDirector ||
-            userRole === 'HR Manager' ||
-            userRole.includes('HR') ||
-            req.user?.department === 'Human Resources' ||
-            userEmail.includes('hr');
-        const isManager = isDirector || userRole === 'Project Manager';
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHR = (0, auth_1.isHrUser)(req.user);
+        const isManager = (0, auth_1.isManagerUser)(req.user);
         const where = {};
         if (category)
             where.category = category;
@@ -78,17 +71,9 @@ router.get('/:id', auth_1.authenticateToken, async (req, res) => {
             res.status(404).json({ error: 'Document not found.' });
             return;
         }
-        const userRole = req.user?.role || '';
-        const userEmail = (req.user?.email || '').toLowerCase();
         const userEmpId = req.user?.employeeId;
-        const isDirector = userRole === 'Super Admin' ||
-            userRole === 'Director' ||
-            userRole === 'Managing Director';
-        const isHR = isDirector ||
-            userRole === 'HR Manager' ||
-            userRole.includes('HR') ||
-            req.user?.department === 'Human Resources' ||
-            userEmail.includes('hr');
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHR = (0, auth_1.isHrUser)(req.user);
         if (!isDirector && !isHR) {
             const isOwner = (userEmpId && doc.employeeId === userEmpId) || (doc.employeeId === req.user?.id);
             const isPublicOrInternal = !doc.employeeId && (doc.accessPermission === 'Public' || doc.accessPermission === 'Internal');
@@ -116,6 +101,15 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
             res.status(400).json({ error: 'Document title is required.' });
             return;
         }
+        const urlCheck = (0, security_1.validateSafeDocumentUrl)(url);
+        if (!urlCheck.valid) {
+            res.status(400).json({ error: urlCheck.reason || 'Invalid document URL.' });
+            return;
+        }
+        const isHrOrDirector = (0, auth_1.isHrUser)(req.user);
+        const targetEmployeeId = isHrOrDirector ? (employeeId || null) : (req.user?.employeeId || req.user?.id || null);
+        const assignedVerificationStatus = isHrOrDirector ? verificationStatus : 'Pending Verification';
+        const assignedPermission = isHrOrDirector ? accessPermission : 'Confidential';
         // Generate SHA-256 integrity hash
         const checksumHash = crypto_1.default.createHash('sha256').update(`${title}-${Date.now()}-${req.user?.id}`).digest('hex');
         const doc = await db_1.prisma.vaultDocument.create({
@@ -127,11 +121,11 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
                 fileSize,
                 uploadedBy: req.user?.name || 'Administrator',
                 uploadDate: new Date().toISOString().split('T')[0],
-                accessPermission,
+                accessPermission: assignedPermission,
                 tagsJson: JSON.stringify(tags),
                 url,
-                employeeId: employeeId || null,
-                verificationStatus,
+                employeeId: targetEmployeeId,
+                verificationStatus: assignedVerificationStatus,
                 checksumHash
             }
         });

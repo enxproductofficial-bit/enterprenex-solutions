@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isHrUser, isManagerUser } from '../middleware/auth';
+import { validateSafeDocumentUrl } from '../middleware/security';
 import {
   notifyTaskAssigned,
   notifyTaskCompletedSubmitted,
@@ -10,10 +11,32 @@ import { logAuditSecurityEntry } from '../services/security.service';
 
 const router = Router();
 
-// GET /api/tasks
+const isTaskLeadership = (user: AuthRequest['user']): boolean =>
+  isDirectorUser(user) || isHrUser(user) || isManagerUser(user);
+
+const isTaskAssignee = (user: AuthRequest['user'], assignedTo?: string | null): boolean => {
+  if (!user || !assignedTo) return false;
+  const target = assignedTo.toLowerCase();
+  return Boolean(
+    (user.employeeId && target.includes(user.employeeId.toLowerCase())) ||
+    (user.name && target.includes(user.name.toLowerCase())) ||
+    (user.email && target.includes(user.email.toLowerCase()))
+  );
+};
+
+// GET /api/tasks (Leadership sees all; employees see only tasks assigned to them)
 router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const isLeadership = isTaskLeadership(req.user);
+    const orFilters: any[] = [];
+    if (!isLeadership) {
+      if (req.user?.name) orFilters.push({ assignedTo: { contains: req.user.name, mode: 'insensitive' } });
+      if (req.user?.email) orFilters.push({ assignedTo: { contains: req.user.email, mode: 'insensitive' } });
+      if (req.user?.employeeId) orFilters.push({ assignedTo: { contains: req.user.employeeId, mode: 'insensitive' } });
+    }
+
     const tasks = await prisma.task.findMany({
+      where: isLeadership ? {} : (orFilters.length > 0 ? { OR: orFilters } : { id: '__none__' }),
       orderBy: { createdAt: 'desc' }
     });
 
@@ -117,6 +140,21 @@ router.post('/:id/submit', authenticateToken, async (req: AuthRequest, res: Resp
     if (!task) {
       res.status(404).json({ error: 'Task not found.' });
       return;
+    }
+
+    if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+      res.status(403).json({ error: 'Access forbidden: You can only submit deliverables for tasks assigned to you.' });
+      return;
+    }
+
+    if (Array.isArray(supportingDocuments)) {
+      for (const docUrl of supportingDocuments) {
+        const urlCheck = validateSafeDocumentUrl(typeof docUrl === 'string' ? docUrl : docUrl?.url);
+        if (!urlCheck.valid) {
+          res.status(400).json({ error: urlCheck.reason || 'Invalid supporting document URL.' });
+          return;
+        }
+      }
     }
 
     const updated = await prisma.task.update({
@@ -345,14 +383,26 @@ router.post('/:id/stopwatch/start', authenticateToken, async (req: AuthRequest, 
 // POST /api/tasks/:id/stopwatch/heartbeat (Periodic Liveness & Presence Heartbeat)
 router.post('/:id/stopwatch/heartbeat', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const { id } = req.params;
     const { sessionId, isTabActive, userActiveRecent } = req.body;
     if (!sessionId) {
       res.status(400).json({ error: 'sessionId is required for presence verification.' });
       return;
     }
 
+    const task = await prisma.task.findUnique({ where: { id } });
+    if (!task) {
+      res.status(404).json({ error: 'Task not found.' });
+      return;
+    }
+
+    if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+      res.status(403).json({ error: 'Access forbidden: You can only send stopwatch heartbeats for tasks assigned to you.' });
+      return;
+    }
+
     const session = await prisma.taskTimeSession.findUnique({ where: { id: sessionId } });
-    if (!session) {
+    if (!session || session.taskId !== id) {
       res.status(404).json({ error: 'Stopwatch session not found.' });
       return;
     }
@@ -482,6 +532,11 @@ router.put('/:id/log-time', authenticateToken, async (req: AuthRequest, res: Res
       return;
     }
 
+    if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+      res.status(403).json({ error: 'Access forbidden: You can only log time for tasks assigned to you.' });
+      return;
+    }
+
     const updated = await prisma.task.update({
       where: { id },
       data: {
@@ -573,6 +628,17 @@ router.post('/:id/comments', authenticateToken, async (req: AuthRequest, res: Re
       return;
     }
 
+    const task = await prisma.task.findUnique({ where: { id } });
+    if (!task) {
+      res.status(404).json({ error: 'Task not found.' });
+      return;
+    }
+
+    if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+      res.status(403).json({ error: 'Access forbidden: You can only comment on tasks assigned to you.' });
+      return;
+    }
+
     const comment = await prisma.taskComment.create({
       data: {
         taskId: id,
@@ -592,6 +658,17 @@ router.post('/:id/comments', authenticateToken, async (req: AuthRequest, res: Re
 router.get('/:id/comments', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const task = await prisma.task.findUnique({ where: { id } });
+    if (!task) {
+      res.status(404).json({ error: 'Task not found.' });
+      return;
+    }
+
+    if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+      res.status(403).json({ error: 'Access forbidden: You can only view comments on tasks assigned to you.' });
+      return;
+    }
+
     const comments = await prisma.taskComment.findMany({
       where: { taskId: id },
       orderBy: { createdAt: 'asc' }

@@ -7,6 +7,7 @@
  * 4. Enterprise Cloud Asset & CDN Service (Cloudinary / AWS S3 abstraction)
  */
 
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 
 export interface EmailPayload {
@@ -86,15 +87,12 @@ export class IntegrationService {
    * 2. Official WhatsApp Business Cloud API Integration
    */
   static async sendWhatsApp(payload: WhatsAppPayload): Promise<{ success: boolean; status: string }> {
-    const token = process.env.WHATSAPP_API_TOKEN;
-    const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '1338842652645626';
+    const token = process.env.WHATSAPP_API_TOKEN?.trim();
+    const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
 
-    if (!token) {
-      console.log(`[WHATSAPP DISPATCH - TWILIO / META CLOUD API]:`);
-      console.log(`  Recipient: ${payload.recipientPhone}`);
-      console.log(`  Template: ${payload.templateName}`);
-      console.log(`  Parameters:`, payload.parameters.join(' | '));
-      return { success: true, status: 'DELIVERED_SIMULATED' };
+    if (!token || !phoneId) {
+      console.log(`[WHATSAPP DISPATCH - DISABLED / UNCONFIGURED]: Missing WHATSAPP_API_TOKEN or WHATSAPP_PHONE_NUMBER_ID.`);
+      return { success: false, status: 'WHATSAPP_NOT_CONFIGURED' };
     }
 
     try {
@@ -138,14 +136,20 @@ export class IntegrationService {
     publicId: string;
     timestamp: number;
   }): { signature: string; apiKey: string; cloudName: string; cdnBaseUrl: string } {
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'enterprenex-cdn';
-    const apiKey = process.env.CLOUDINARY_API_KEY || 'epx_cloud_key';
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
 
-    // Cloud CDN Endpoint
+    if (!cloudName || !apiKey || !apiSecret) {
+      throw new Error('Cloudinary integration is not configured on the server.');
+    }
+
+    const toSign = `folder=${params.folder}&public_id=${params.publicId}&timestamp=${params.timestamp}${apiSecret}`;
+    const signature = crypto.createHash('sha1').update(toSign).digest('hex');
     const cdnBaseUrl = `https://res.cloudinary.com/${cloudName}/image/upload/v${params.timestamp}/${params.folder}/${params.publicId}`;
 
     return {
-      signature: 'epx_sig_' + Buffer.from(`${params.folder}_${params.publicId}`).toString('hex'),
+      signature,
       apiKey,
       cloudName,
       cdnBaseUrl

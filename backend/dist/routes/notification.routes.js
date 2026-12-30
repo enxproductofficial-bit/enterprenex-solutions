@@ -35,19 +35,10 @@ function getNotificationModule(type, actionUrl) {
 }
 // Build query conditions based on role & identity with strict access boundaries
 function buildNotificationFilter(user) {
-    const role = (user?.role || '').toLowerCase();
-    const email = (user?.email || '').toLowerCase();
-    const dept = (user?.department || '').toLowerCase();
     const employeeId = user?.employeeId;
-    const isDirector = role === 'Super Admin' ||
-        role === 'Director' ||
-        role === 'Managing Director';
-    const isManager = role === 'Project Manager' ||
-        role === 'HR Manager';
-    const isHr = role.includes('hr') ||
-        dept.includes('human resources') ||
-        dept.includes('hr') ||
-        email.includes('hr');
+    const isDirector = (0, auth_1.isDirectorUser)(user);
+    const isManager = (0, auth_1.isManagerUser)(user);
+    const isHr = (0, auth_1.isHrUser)(user);
     const orConditions = [];
     // 1. Direct recipient matches (highest precedence - confidential to this user)
     if (user?.email) {

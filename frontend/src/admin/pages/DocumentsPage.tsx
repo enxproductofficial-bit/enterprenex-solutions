@@ -584,8 +584,8 @@ export const DocumentsPage: React.FC = () => {
     } else if (isKyc) {
       const empName = emp?.name || doc.uploadedBy || 'Employee';
       const finalEmpId = empId || emp?.employeeId || '202600000002';
-      const panNum = emp?.panNumber || 'PRRPS8209K';
-      const aadhaarNum = emp?.aadhaarNumber ? `XXXX-XXXX-${emp.aadhaarNumber.slice(-4)}` : 'XXXX-XXXX-2345';
+      const panNum = emp?.panNumber ? (emp.panNumber.length > 4 ? `XXXXXX${emp.panNumber.slice(-4)}` : emp.panNumber) : 'Not Submitted';
+      const aadhaarNum = emp?.aadhaarNumber ? `XXXX-XXXX-${emp.aadhaarNumber.slice(-4)}` : 'Not Submitted';
       const statusColor = verificationStatus === 'Verified' ? '#059669' : verificationStatus === 'Rejected' ? '#dc2626' : '#d97706';
 
       bodyContent = `

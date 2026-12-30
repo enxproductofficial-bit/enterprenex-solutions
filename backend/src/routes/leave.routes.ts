@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { validateSafeDocumentUrl } from '../middleware/security';
 import { emitNotification } from '../services/notification.service';
 
 const router = Router();
@@ -95,6 +96,12 @@ router.post('/apply', authenticateToken, async (req: AuthRequest, res: Response)
     const empId = req.user?.employeeId || req.user?.id || 'unknown';
     const empName = req.user?.name || 'Staff Member';
 
+    const docCheck = validateSafeDocumentUrl(documentUrl);
+    if (!docCheck.valid) {
+      res.status(400).json({ error: docCheck.reason || 'Invalid leave supporting document URL.' });
+      return;
+    }
+
     if (!startDate || !endDate || !reason) {
       res.status(400).json({ error: 'Start date, end date, and reason are required.' });
       return;
@@ -167,6 +174,12 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
     const { type, startDate, endDate, reason, documentUrl } = req.body;
     const empId = req.user?.employeeId || req.user?.id || 'unknown';
     const empName = req.user?.name || 'Staff Member';
+
+    const docCheck = validateSafeDocumentUrl(documentUrl);
+    if (!docCheck.valid) {
+      res.status(400).json({ error: docCheck.reason || 'Invalid leave supporting document URL.' });
+      return;
+    }
 
     if (!startDate || !endDate || !reason) {
       res.status(400).json({ error: 'Start date, end date, and reason are required.' });

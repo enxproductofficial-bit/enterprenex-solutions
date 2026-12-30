@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { authenticateToken, AuthRequest, isDirectorUser, isHrUser, isManagerUser } from '../middleware/auth';
 import { createNotification } from '../services/notification.service';
 import { emitRealtimeNotification } from '../services/socket.service';
 
@@ -26,25 +26,11 @@ export function getNotificationModule(type: string, actionUrl?: string | null): 
 
 // Build query conditions based on role & identity with strict access boundaries
 function buildNotificationFilter(user: any) {
-  const role = (user?.role || '').toLowerCase();
-  const email = (user?.email || '').toLowerCase();
-  const dept = (user?.department || '').toLowerCase();
   const employeeId = user?.employeeId;
 
-  const isDirector =
-    role === 'Super Admin' ||
-    role === 'Director' ||
-    role === 'Managing Director';
-
-  const isManager =
-    role === 'Project Manager' ||
-    role === 'HR Manager';
-
-  const isHr =
-    role.includes('hr') ||
-    dept.includes('human resources') ||
-    dept.includes('hr') ||
-    email.includes('hr');
+  const isDirector = isDirectorUser(user);
+  const isManager = isManagerUser(user);
+  const isHr = isHrUser(user);
 
   const orConditions: any[] = [];
 

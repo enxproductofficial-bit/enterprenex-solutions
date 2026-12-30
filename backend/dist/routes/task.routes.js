@@ -3,13 +3,34 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const notification_service_1 = require("../services/notification.service");
 const security_service_1 = require("../services/security.service");
 const router = (0, express_1.Router)();
-// GET /api/tasks
+const isTaskLeadership = (user) => (0, auth_1.isDirectorUser)(user) || (0, auth_1.isHrUser)(user) || (0, auth_1.isManagerUser)(user);
+const isTaskAssignee = (user, assignedTo) => {
+    if (!user || !assignedTo)
+        return false;
+    const target = assignedTo.toLowerCase();
+    return Boolean((user.employeeId && target.includes(user.employeeId.toLowerCase())) ||
+        (user.name && target.includes(user.name.toLowerCase())) ||
+        (user.email && target.includes(user.email.toLowerCase())));
+};
+// GET /api/tasks (Leadership sees all; employees see only tasks assigned to them)
 router.get('/', auth_1.authenticateToken, async (req, res) => {
     try {
+        const isLeadership = isTaskLeadership(req.user);
+        const orFilters = [];
+        if (!isLeadership) {
+            if (req.user?.name)
+                orFilters.push({ assignedTo: { contains: req.user.name, mode: 'insensitive' } });
+            if (req.user?.email)
+                orFilters.push({ assignedTo: { contains: req.user.email, mode: 'insensitive' } });
+            if (req.user?.employeeId)
+                orFilters.push({ assignedTo: { contains: req.user.employeeId, mode: 'insensitive' } });
+        }
         const tasks = await db_1.prisma.task.findMany({
+            where: isLeadership ? {} : (orFilters.length > 0 ? { OR: orFilters } : { id: '__none__' }),
             orderBy: { createdAt: 'desc' }
         });
         const formatted = tasks.map(t => ({
@@ -95,6 +116,19 @@ router.post('/:id/submit', auth_1.authenticateToken, async (req, res) => {
         if (!task) {
             res.status(404).json({ error: 'Task not found.' });
             return;
+        }
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only submit deliverables for tasks assigned to you.' });
+            return;
+        }
+        if (Array.isArray(supportingDocuments)) {
+            for (const docUrl of supportingDocuments) {
+                const urlCheck = (0, security_1.validateSafeDocumentUrl)(typeof docUrl === 'string' ? docUrl : docUrl?.url);
+                if (!urlCheck.valid) {
+                    res.status(400).json({ error: urlCheck.reason || 'Invalid supporting document URL.' });
+                    return;
+                }
+            }
         }
         const updated = await db_1.prisma.task.update({
             where: { id },
@@ -275,13 +309,23 @@ router.post('/:id/stopwatch/start', auth_1.authenticateToken, async (req, res) =
 // POST /api/tasks/:id/stopwatch/heartbeat (Periodic Liveness & Presence Heartbeat)
 router.post('/:id/stopwatch/heartbeat', auth_1.authenticateToken, async (req, res) => {
     try {
+        const { id } = req.params;
         const { sessionId, isTabActive, userActiveRecent } = req.body;
         if (!sessionId) {
             res.status(400).json({ error: 'sessionId is required for presence verification.' });
             return;
         }
+        const task = await db_1.prisma.task.findUnique({ where: { id } });
+        if (!task) {
+            res.status(404).json({ error: 'Task not found.' });
+            return;
+        }
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only send stopwatch heartbeats for tasks assigned to you.' });
+            return;
+        }
         const session = await db_1.prisma.taskTimeSession.findUnique({ where: { id: sessionId } });
-        if (!session) {
+        if (!session || session.taskId !== id) {
             res.status(404).json({ error: 'Stopwatch session not found.' });
             return;
         }
@@ -392,6 +436,10 @@ router.put('/:id/log-time', auth_1.authenticateToken, async (req, res) => {
             res.status(404).json({ error: 'Task not found.' });
             return;
         }
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only log time for tasks assigned to you.' });
+            return;
+        }
         const updated = await db_1.prisma.task.update({
             where: { id },
             data: {
@@ -471,6 +519,15 @@ router.post('/:id/comments', auth_1.authenticateToken, async (req, res) => {
             res.status(400).json({ error: 'Comment text is required.' });
             return;
         }
+        const task = await db_1.prisma.task.findUnique({ where: { id } });
+        if (!task) {
+            res.status(404).json({ error: 'Task not found.' });
+            return;
+        }
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only comment on tasks assigned to you.' });
+            return;
+        }
         const comment = await db_1.prisma.taskComment.create({
             data: {
                 taskId: id,
@@ -489,6 +546,15 @@ router.post('/:id/comments', auth_1.authenticateToken, async (req, res) => {
 router.get('/:id/comments', auth_1.authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
+        const task = await db_1.prisma.task.findUnique({ where: { id } });
+        if (!task) {
+            res.status(404).json({ error: 'Task not found.' });
+            return;
+        }
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only view comments on tasks assigned to you.' });
+            return;
+        }
         const comments = await db_1.prisma.taskComment.findMany({
             where: { taskId: id },
             orderBy: { createdAt: 'asc' }

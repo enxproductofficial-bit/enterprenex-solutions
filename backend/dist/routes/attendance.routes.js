@@ -66,7 +66,7 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
     }
 });
 // GET /api/v1/attendance/summary (Executive & HR overview stats)
-router.get('/summary', auth_1.authenticateToken, async (req, res) => {
+router.get('/summary', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
     try {
         const today = new Date().toISOString().split('T')[0];
         const todayRecords = await db_1.prisma.attendanceRecord.findMany({

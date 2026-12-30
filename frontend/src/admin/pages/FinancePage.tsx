@@ -368,7 +368,7 @@ export const FinancePage: React.FC = () => {
     const { gross, basic, hra, specialAllowance, pf, pt, tds, totalDeductions, netPay } = calculateSalaryBreakdown(emp.salaryMonthly || 50000);
     const words = numberToWords(netPay);
     const empId = emp.employeeId || 'EPX-EMP-001';
-    const pan = emp.panNumber || 'PRRPS8209K';
+    const pan = emp.panNumber ? (emp.panNumber.length > 4 ? `XXXXXX${emp.panNumber.slice(-4)}` : emp.panNumber) : 'Not Submitted';
     const uan = '1019' + empId.replace(/\D/g, '').padEnd(8, '0');
     const bankAc = '•••• •••• ' + (empId.slice(-4) || '8492');
 

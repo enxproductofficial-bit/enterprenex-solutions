@@ -39,7 +39,7 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
         res.status(500).json({ error: error.message });
     }
 });
-// GET /api/v1/leads/:id (Get single lead)
+// GET /api/v1/leads/:id (Get single lead with RBAC ownership verification)
 router.get('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
         const lead = await db_1.prisma.lead.findUnique({
@@ -47,6 +47,13 @@ router.get('/:id', auth_1.authenticateToken, async (req, res) => {
         });
         if (!lead) {
             res.status(404).json({ error: 'Lead not found.' });
+            return;
+        }
+        const isLeadershipOrSales = (0, auth_1.isDirectorUser)(req.user) || (0, auth_1.isManagerUser)(req.user) || req.user?.role === 'Sales Lead';
+        const isAssigned = lead.assignedSalesperson?.toLowerCase() === req.user?.name?.toLowerCase() ||
+            lead.assignedSalesperson?.toLowerCase() === req.user?.email?.toLowerCase();
+        if (!isLeadershipOrSales && !isAssigned) {
+            res.status(403).json({ error: 'Access forbidden: You can only view leads assigned to you.' });
             return;
         }
         res.json({
@@ -187,6 +194,13 @@ router.post('/:id/activity', auth_1.authenticateToken, async (req, res) => {
         const lead = await db_1.prisma.lead.findUnique({ where: { id } });
         if (!lead) {
             res.status(404).json({ error: 'Lead not found.' });
+            return;
+        }
+        const isLeadershipOrSales = (0, auth_1.isDirectorUser)(req.user) || (0, auth_1.isManagerUser)(req.user) || req.user?.role === 'Sales Lead';
+        const isAssigned = lead.assignedSalesperson?.toLowerCase() === req.user?.name?.toLowerCase() ||
+            lead.assignedSalesperson?.toLowerCase() === req.user?.email?.toLowerCase();
+        if (!isLeadershipOrSales && !isAssigned) {
+            res.status(403).json({ error: 'Access forbidden: You can only log activities on leads assigned to you.' });
             return;
         }
         const currentActivities = lead.activitiesJson ? JSON.parse(lead.activitiesJson) : [];

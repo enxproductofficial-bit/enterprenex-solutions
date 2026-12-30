@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { authenticateToken, AuthRequest, isDirectorUser } from '../middleware/auth';
 import { IntegrationService } from '../services/integration.service';
 import { logAuditSecurityEntry } from '../services/security.service';
 import { emitNotification } from '../services/notification.service';
@@ -209,11 +209,26 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
   }
 });
 
-// PATCH /api/v1/emails/:id (Toggle star, unread status, or category)
+// PATCH /api/v1/emails/:id (Toggle star, unread status, or category - participant or Director only)
 router.patch('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { isUnread, isStarred, category } = req.body;
+
+    const existing = await prisma.enterpriseEmail.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Email not found.' });
+      return;
+    }
+
+    const isParticipant =
+      existing.senderEmail?.toLowerCase() === req.user?.email?.toLowerCase() ||
+      existing.recipientEmail?.toLowerCase() === req.user?.email?.toLowerCase();
+
+    if (!isDirectorUser(req.user) && !isParticipant) {
+      res.status(403).json({ error: 'Access denied: You are not authorized to modify this correspondence.' });
+      return;
+    }
 
     const data: any = {};
     if (isUnread !== undefined) data.isUnread = Boolean(isUnread);
@@ -237,10 +252,25 @@ router.patch('/:id', authenticateToken, async (req: AuthRequest, res: Response):
   }
 });
 
-// DELETE /api/v1/emails/:id (Delete email)
+// DELETE /api/v1/emails/:id (Delete email - participant or Director only)
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const existing = await prisma.enterpriseEmail.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Email not found.' });
+      return;
+    }
+
+    const isParticipant =
+      existing.senderEmail?.toLowerCase() === req.user?.email?.toLowerCase() ||
+      existing.recipientEmail?.toLowerCase() === req.user?.email?.toLowerCase();
+
+    if (!isDirectorUser(req.user) && !isParticipant) {
+      res.status(403).json({ error: 'Access denied: You are not authorized to delete this correspondence.' });
+      return;
+    }
+
     await prisma.enterpriseEmail.delete({ where: { id } });
     res.json({ message: 'Email deleted successfully.' });
   } catch (error: any) {

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const notification_service_1 = require("../services/notification.service");
 const router = (0, express_1.Router)();
 // Helper: Calculate number of days between two dates inclusive
@@ -89,6 +90,11 @@ router.post('/apply', auth_1.authenticateToken, async (req, res) => {
         const { type, startDate, endDate, reason, documentUrl } = req.body;
         const empId = req.user?.employeeId || req.user?.id || 'unknown';
         const empName = req.user?.name || 'Staff Member';
+        const docCheck = (0, security_1.validateSafeDocumentUrl)(documentUrl);
+        if (!docCheck.valid) {
+            res.status(400).json({ error: docCheck.reason || 'Invalid leave supporting document URL.' });
+            return;
+        }
         if (!startDate || !endDate || !reason) {
             res.status(400).json({ error: 'Start date, end date, and reason are required.' });
             return;
@@ -154,6 +160,11 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
         const { type, startDate, endDate, reason, documentUrl } = req.body;
         const empId = req.user?.employeeId || req.user?.id || 'unknown';
         const empName = req.user?.name || 'Staff Member';
+        const docCheck = (0, security_1.validateSafeDocumentUrl)(documentUrl);
+        if (!docCheck.valid) {
+            res.status(400).json({ error: docCheck.reason || 'Invalid leave supporting document URL.' });
+            return;
+        }
         if (!startDate || !endDate || !reason) {
             res.status(400).json({ error: 'Start date, end date, and reason are required.' });
             return;

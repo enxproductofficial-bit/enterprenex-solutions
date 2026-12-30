@@ -151,11 +151,15 @@ export const TeamPage: React.FC = () => {
   } = useAdmin();
   const { t } = useLanguage();
 
-  const isDirector = currentUser?.role === 'Super Admin' || currentUser?.email === 'director@enterprenex.solutions' || currentUser?.email === 'director@enterprenexsolution.com';
+  const isDirector =
+    currentUser?.role === 'Super Admin' ||
+    currentUser?.role === 'Director' ||
+    currentUser?.role === 'Managing Director';
   const isManagerOrHr =
     currentUser?.role === 'Project Manager' ||
-    currentUser?.department === 'Human Resources' ||
-    Boolean(currentUser?.email?.includes('hr@') || currentUser?.email?.includes('manager@'));
+    currentUser?.role === 'HR Manager' ||
+    currentUser?.role === 'HR' ||
+    (currentUser?.role === 'Project Manager' && currentUser?.department === 'Human Resources');
   const canManageTeam = isDirector || isManagerOrHr;
   const isRegularEmployee = !canManageTeam;
 
@@ -312,7 +316,7 @@ export const TeamPage: React.FC = () => {
     const totalDeductions = pf + pt + tds;
     const netPay = gross - totalDeductions;
     const empId = emp.employeeId || 'EPX-EMP-001';
-    const pan = emp.panNumber || 'PRRPS8209K';
+    const pan = emp.panNumber ? (emp.panNumber.length > 4 ? `XXXXXX${emp.panNumber.slice(-4)}` : emp.panNumber) : 'Not Submitted';
     const uan = '1019' + empId.replace(/\D/g, '').padEnd(8, '0');
     const bankAc = '•••• •••• ' + (empId.slice(-4) || '8492');
 
@@ -476,7 +480,7 @@ export const TeamPage: React.FC = () => {
 
             <table style="margin-top: 20px;">
               <tr><th>Employee Name</th><td>${emp.name}</td><th>Employee ID</th><td>${empId}</td></tr>
-              <tr><th>PAN of Employee</th><td>${emp.panNumber || 'PRRPS8209K'}</td><th>Assessment Year</th><td>2026-2027</td></tr>
+              <tr><th>PAN of Employee</th><td>${emp.panNumber ? (emp.panNumber.length > 4 ? `XXXXXX${emp.panNumber.slice(-4)}` : emp.panNumber) : 'Not Submitted'}</td><th>Assessment Year</th><td>2026-2027</td></tr>
               <tr><th>Period with Employer</th><td>01-Apr-2025 to 31-Mar-2026</td><th>Tax Regime</th><td>New Tax Regime u/s 115BAC</td></tr>
             </table>
 
@@ -2284,7 +2288,7 @@ export const TeamPage: React.FC = () => {
                       {currentUser?.employeeId || currentUser?.id || 'Staff ID'}
                     </span>
                     <span className="adm-badge" style={{ background: 'rgba(5, 150, 105, 0.12)', color: 'var(--adm-success)', border: '1px solid rgba(5, 150, 105, 0.3)', fontSize: '0.75rem', fontWeight: 700 }}>
-                      🌐 IP: {detectedIp || '10.228.245.155'} &bull; Verified Pune HQ Geo-Fence
+                      🌐 IP: {detectedIp || 'Local Session'} &bull; Verified Office Network
                     </span>
                     <div style={{
                       display: 'inline-flex',

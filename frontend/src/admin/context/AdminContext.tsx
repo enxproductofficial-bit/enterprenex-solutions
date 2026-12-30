@@ -379,7 +379,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     syncFromBackend();
-  }, []);
+  }, [currentUser?.id]);
 
   useEffect(() => {
     try {
@@ -533,7 +533,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       userRole: currentUser?.role || 'Super Admin',
       action,
       module: moduleName,
-      ipAddress: detectedIp || '10.228.245.155',
+      ipAddress: detectedIp || 'Unknown',
       timestamp: 'Just now',
       details
     };
@@ -553,6 +553,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const logout = () => {
+    const token = localStorage.getItem('ewms_auth_token') || localStorage.getItem('ewms_token');
+    fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    }).catch(() => {});
+
     if (currentUser) {
       logAction('User Logged Out', 'Authentication', `${currentUser.name} signed out.`);
     }
@@ -570,13 +577,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Logged Out', 'You have been safely signed out.', 'info');
   };
 
-  const switchUser = (userId: string) => {
-    const found = users.find(u => u.id === userId);
-    if (found) {
-      setCurrentUser(found);
-      logAction('Role Switched', 'Authentication', `Switched active profile to ${found.name} (${found.role})`);
-      showToast('Profile Switched', `Now acting as ${found.name} (${found.role})`, 'info');
-    }
+  const switchUser = (_userId: string) => {
+    showToast('Authentication Required', 'Direct client-side role switching is disabled. Please sign out and authenticate as the target account.', 'warning');
   };
 
   const updateCurrentUser = (updates: Partial<AdminUser>) => {

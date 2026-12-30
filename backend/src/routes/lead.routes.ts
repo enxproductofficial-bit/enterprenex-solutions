@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isManagerUser } from '../middleware/auth';
 import { emitNotification } from '../services/notification.service';
 import { logAuditSecurityEntry } from '../services/security.service';
 
@@ -43,7 +43,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
   }
 });
 
-// GET /api/v1/leads/:id (Get single lead)
+// GET /api/v1/leads/:id (Get single lead with RBAC ownership verification)
 router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const lead = await prisma.lead.findUnique({
@@ -52,6 +52,16 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
 
     if (!lead) {
       res.status(404).json({ error: 'Lead not found.' });
+      return;
+    }
+
+    const isLeadershipOrSales = isDirectorUser(req.user) || isManagerUser(req.user) || req.user?.role === 'Sales Lead';
+    const isAssigned =
+      lead.assignedSalesperson?.toLowerCase() === req.user?.name?.toLowerCase() ||
+      lead.assignedSalesperson?.toLowerCase() === req.user?.email?.toLowerCase();
+
+    if (!isLeadershipOrSales && !isAssigned) {
+      res.status(403).json({ error: 'Access forbidden: You can only view leads assigned to you.' });
       return;
     }
 
@@ -224,6 +234,16 @@ router.post('/:id/activity', authenticateToken, async (req: AuthRequest, res: Re
     const lead = await prisma.lead.findUnique({ where: { id } });
     if (!lead) {
       res.status(404).json({ error: 'Lead not found.' });
+      return;
+    }
+
+    const isLeadershipOrSales = isDirectorUser(req.user) || isManagerUser(req.user) || req.user?.role === 'Sales Lead';
+    const isAssigned =
+      lead.assignedSalesperson?.toLowerCase() === req.user?.name?.toLowerCase() ||
+      lead.assignedSalesperson?.toLowerCase() === req.user?.email?.toLowerCase();
+
+    if (!isLeadershipOrSales && !isAssigned) {
+      res.status(403).json({ error: 'Access forbidden: You can only log activities on leads assigned to you.' });
       return;
     }
 

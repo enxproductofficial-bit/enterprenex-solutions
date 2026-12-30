@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, optionalAuth, AuthRequest } from '../middleware/auth';
+import { authenticateToken, AuthRequest, isDirectorUser, isHrUser } from '../middleware/auth';
 import {
   notifyOfferPendingApproval,
   notifyOfferReviewed,
@@ -76,8 +76,8 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
     const user = req.user;
     const { status, employeeId, search } = req.query as Record<string, string>;
 
-    const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-    const isHR = isDirector || user?.role === 'Project Manager' || user?.role === 'HR Manager' || user?.department === 'Human Resources';
+    const isDirector = isDirectorUser(user);
+    const isHR = isHrUser(user);
 
     const whereClause: any = {};
 
@@ -127,14 +127,8 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
     }
 
     const user = req.user;
-    const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-    const isHR =
-      isDirector ||
-      user?.role === 'Project Manager' ||
-      user?.role === 'HR Manager' ||
-      user?.role === 'HR' ||
-      user?.role === 'Admin' ||
-      user?.department === 'Human Resources';
+    const isDirector = isDirectorUser(user);
+    const isHR = isHrUser(user);
 
     const isOwner =
       (user?.email && offerLetter.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
@@ -164,14 +158,8 @@ router.get('/:id/pdf', authenticateToken, async (req: AuthRequest, res: Response
     }
 
     const user = req.user;
-    const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-    const isHR =
-      isDirector ||
-      user?.role === 'Project Manager' ||
-      user?.role === 'HR Manager' ||
-      user?.role === 'HR' ||
-      user?.role === 'Admin' ||
-      user?.department === 'Human Resources';
+    const isDirector = isDirectorUser(user);
+    const isHR = isHrUser(user);
 
     const isOwner =
       (user?.email && offer.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
@@ -197,14 +185,8 @@ router.get('/:id/pdf', authenticateToken, async (req: AuthRequest, res: Response
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const user = req.user;
-    const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-    const isHR =
-      isDirector ||
-      user?.role === 'Project Manager' ||
-      user?.role === 'HR Manager' ||
-      user?.role === 'HR' ||
-      user?.role === 'Admin' ||
-      user?.department === 'Human Resources';
+    const isDirector = isDirectorUser(user);
+    const isHR = isHrUser(user);
 
     if (!isHR) {
       res.status(403).json({ error: 'Access forbidden: Only HR or Director can generate offer letters.' });
@@ -296,15 +278,31 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
   }
 });
 
-// PUT /api/v1/offer-letters/:id (Update offer letter details)
+// PUT /api/v1/offer-letters/:id (Update offer letter details - HR/Director only)
 router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (!isHrUser(req.user)) {
+      res.status(403).json({ error: 'Access forbidden: Only HR or Director can modify offer letters.' });
+      return;
+    }
+
     const { id } = req.params;
     const data = req.body;
 
     const existing = await resolveOfferLetter(id);
     if (!existing) {
       res.status(404).json({ error: 'Offer letter not found.' });
+      return;
+    }
+
+    const user = req.user;
+    const isOwner =
+      (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.employeeId && existing.employeeId === user.employeeId) ||
+      (user?.id && existing.employeeId === user.id);
+
+    if (!isDirectorUser(user) && !isOwner) {
+      res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
       return;
     }
 
@@ -342,18 +340,10 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
 router.put('/:id/director-review', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const user = req.user;
-    const isDirectorRole = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-    const isAuthorized = isDirectorRole || 
-                         user?.role === 'HR Manager' || 
-                         user?.role === 'HR' || 
-                         user?.role === 'Admin' || 
-                         user?.role === 'Operations Officer' || 
-                         user?.role === 'Project Manager' || 
-                         user?.department === 'Human Resources' ||
-                         !user;
+    const isDirectorRole = isDirectorUser(user);
 
-    if (!isAuthorized) {
-      res.status(403).json({ error: 'Access forbidden: Only HR or Director can approve or reject offer letters.' });
+    if (!isDirectorRole) {
+      res.status(403).json({ error: 'Access forbidden: Only the Managing Director / Super Admin can approve or reject offer letters.' });
       return;
     }
 
@@ -407,6 +397,10 @@ router.put('/:id/director-review', authenticateToken, async (req: AuthRequest, r
 router.post('/:id/send', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const user = req.user;
+    if (!isHrUser(user)) {
+      res.status(403).json({ error: 'Access forbidden: Only HR or Director can dispatch offer letters.' });
+      return;
+    }
     const { id } = req.params;
 
     const existing = await resolveOfferLetter(id);
@@ -473,6 +467,17 @@ const handleOfferResponse = async (req: AuthRequest, res: Response): Promise<voi
       return;
     }
 
+    const user = req.user;
+    const isOwner =
+      (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.employeeId && existing.employeeId === user.employeeId) ||
+      (user?.id && existing.employeeId === user.id);
+
+    if (!isDirectorUser(user) && !isOwner) {
+      res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
+      return;
+    }
+
     const newStatus = action === 'Accept' ? 'Accepted' : 'Declined';
     const updated = await prisma.offerLetter.update({
       where: { id: existing.id },
@@ -501,16 +506,32 @@ const handleOfferResponse = async (req: AuthRequest, res: Response): Promise<voi
   }
 };
 
-router.post('/:id/respond', optionalAuth, handleOfferResponse);
-router.put('/:id/respond', optionalAuth, handleOfferResponse);
+router.post('/:id/respond', authenticateToken, handleOfferResponse);
+router.put('/:id/respond', authenticateToken, handleOfferResponse);
 
-// DELETE /api/v1/offer-letters/:id (HR deletes a draft or rejected offer letter)
+// DELETE /api/v1/offer-letters/:id (HR/Director deletes a draft or rejected offer letter)
 router.delete('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (!isHrUser(req.user)) {
+      res.status(403).json({ error: 'Access forbidden: Only HR or Director can delete offer letters.' });
+      return;
+    }
+
     const { id } = req.params;
     const existing = await resolveOfferLetter(id);
     if (!existing) {
       res.status(404).json({ error: 'Offer letter not found.' });
+      return;
+    }
+
+    const user = req.user;
+    const isOwner =
+      (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.employeeId && existing.employeeId === user.employeeId) ||
+      (user?.id && existing.employeeId === user.id);
+
+    if (!isDirectorUser(user) && !isOwner) {
+      res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
       return;
     }
 

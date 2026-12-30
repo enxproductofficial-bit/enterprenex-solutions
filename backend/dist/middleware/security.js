@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.corsOriginValidator = exports.isOriginAllowed = exports.getAllowedCorsOrigins = exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
+exports.validateSafeDocumentUrl = exports.corsOriginValidator = exports.isOriginAllowed = exports.getAllowedCorsOrigins = exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
 const rateLimitStore = new Map();
 /**
  * Configurable Rate Limiter to prevent DoS attacks and DB crashes
@@ -10,6 +10,12 @@ const rateLimiter = (options) => {
         const ip = req.ip || req.socket.remoteAddress || 'unknown-ip';
         const key = `${ip}:${req.baseUrl || req.path}`;
         const now = Date.now();
+        if (rateLimitStore.size > 5000) {
+            for (const [k, v] of rateLimitStore.entries()) {
+                if (now > v.resetAt)
+                    rateLimitStore.delete(k);
+            }
+        }
         let record = rateLimitStore.get(key);
         if (!record || now > record.resetAt) {
             record = { count: 1, resetAt: now + options.windowMs };
@@ -152,3 +158,46 @@ const corsOriginValidator = (origin, callback) => {
     }
 };
 exports.corsOriginValidator = corsOriginValidator;
+const ALLOWED_DOCUMENT_DATA_MIME_PREFIXES = [
+    'data:application/pdf;base64,',
+    'data:image/jpeg;base64,',
+    'data:image/png;base64,',
+    'data:image/webp;base64,'
+];
+const MAX_DATA_URI_LENGTH = 8 * 1024 * 1024; // ~6MB binary ceiling
+/**
+ * Validates document/attachment URLs (HTTP/HTTPS, safe internal '#', or approved PDF/image data URIs).
+ */
+const validateSafeDocumentUrl = (url) => {
+    if (url === undefined || url === null || url === '' || url === '#') {
+        return { valid: true };
+    }
+    if (typeof url !== 'string') {
+        return { valid: false, reason: 'Document URL must be a string.' };
+    }
+    const trimmed = url.trim();
+    if (!trimmed || trimmed === '#')
+        return { valid: true };
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text/html')) {
+        return { valid: false, reason: 'Unsafe URI scheme rejected.' };
+    }
+    if (lower.startsWith('data:')) {
+        if (trimmed.length > MAX_DATA_URI_LENGTH) {
+            return { valid: false, reason: 'Uploaded document exceeds maximum allowed payload size.' };
+        }
+        const isAllowedMime = ALLOWED_DOCUMENT_DATA_MIME_PREFIXES.some((prefix) => lower.startsWith(prefix));
+        if (!isAllowedMime) {
+            return { valid: false, reason: 'Disallowed data URI format. Only PDF, PNG, JPEG, and WEBP uploads are allowed.' };
+        }
+        return { valid: true };
+    }
+    if (lower.startsWith('https://') || lower.startsWith('http://') || trimmed.startsWith('/')) {
+        if (trimmed.length > 2048) {
+            return { valid: false, reason: 'Document URL exceeds maximum length.' };
+        }
+        return { valid: true };
+    }
+    return { valid: false, reason: 'Document URL must use https://, http://, /, #, or an approved PDF/image upload.' };
+};
+exports.validateSafeDocumentUrl = validateSafeDocumentUrl;

@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { validateSafeDocumentUrl } from '../middleware/security';
 import { emitNotification } from '../services/notification.service';
 
 const router = Router();
@@ -36,6 +37,12 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { title, category, amount, date, description, receiptUrl } = req.body;
+
+    const receiptCheck = validateSafeDocumentUrl(receiptUrl);
+    if (!receiptCheck.valid) {
+      res.status(400).json({ error: receiptCheck.reason || 'Invalid receipt attachment URL.' });
+      return;
+    }
 
     if (!title || !category || amount === undefined || amount === null) {
       res.status(400).json({ error: 'Title, category, and amount are required.' });

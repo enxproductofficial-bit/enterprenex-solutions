@@ -63,8 +63,8 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
         const { status, employeeId, search } = req.query;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector || user?.role === 'Project Manager' || user?.role === 'HR Manager' || user?.department === 'Human Resources';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
+        const isHR = (0, auth_1.isHrUser)(user);
         const whereClause = {};
         // Non-HR / regular employees can ONLY view their own offer letter
         if (!isHR && !isDirector) {
@@ -107,13 +107,8 @@ router.get('/:id', auth_1.authenticateToken, async (req, res) => {
             return;
         }
         const user = req.user;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector ||
-            user?.role === 'Project Manager' ||
-            user?.role === 'HR Manager' ||
-            user?.role === 'HR' ||
-            user?.role === 'Admin' ||
-            user?.department === 'Human Resources';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
+        const isHR = (0, auth_1.isHrUser)(user);
         const isOwner = (user?.email && offerLetter.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
             (user?.employeeId && offerLetter.employeeId === user.employeeId) ||
             (user?.id && offerLetter.employeeId === user.id);
@@ -137,13 +132,8 @@ router.get('/:id/pdf', auth_1.authenticateToken, async (req, res) => {
             return;
         }
         const user = req.user;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector ||
-            user?.role === 'Project Manager' ||
-            user?.role === 'HR Manager' ||
-            user?.role === 'HR' ||
-            user?.role === 'Admin' ||
-            user?.department === 'Human Resources';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
+        const isHR = (0, auth_1.isHrUser)(user);
         const isOwner = (user?.email && offer.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
             (user?.employeeId && offer.employeeId === user.employeeId) ||
             (user?.id && offer.employeeId === user.id);
@@ -165,13 +155,8 @@ router.get('/:id/pdf', auth_1.authenticateToken, async (req, res) => {
 router.post('/', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHR = isDirector ||
-            user?.role === 'Project Manager' ||
-            user?.role === 'HR Manager' ||
-            user?.role === 'HR' ||
-            user?.role === 'Admin' ||
-            user?.department === 'Human Resources';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
+        const isHR = (0, auth_1.isHrUser)(user);
         if (!isHR) {
             res.status(403).json({ error: 'Access forbidden: Only HR or Director can generate offer letters.' });
             return;
@@ -232,14 +217,26 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
-// PUT /api/v1/offer-letters/:id (Update offer letter details)
+// PUT /api/v1/offer-letters/:id (Update offer letter details - HR/Director only)
 router.put('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
+        if (!(0, auth_1.isHrUser)(req.user)) {
+            res.status(403).json({ error: 'Access forbidden: Only HR or Director can modify offer letters.' });
+            return;
+        }
         const { id } = req.params;
         const data = req.body;
         const existing = await (0, exports.resolveOfferLetter)(id);
         if (!existing) {
             res.status(404).json({ error: 'Offer letter not found.' });
+            return;
+        }
+        const user = req.user;
+        const isOwner = (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+            (user?.employeeId && existing.employeeId === user.employeeId) ||
+            (user?.id && existing.employeeId === user.id);
+        if (!(0, auth_1.isDirectorUser)(user) && !isOwner) {
+            res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
             return;
         }
         const updated = await db_1.prisma.offerLetter.update({
@@ -275,17 +272,9 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
 router.put('/:id/director-review', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
-        const isDirectorRole = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isAuthorized = isDirectorRole ||
-            user?.role === 'HR Manager' ||
-            user?.role === 'HR' ||
-            user?.role === 'Admin' ||
-            user?.role === 'Operations Officer' ||
-            user?.role === 'Project Manager' ||
-            user?.department === 'Human Resources' ||
-            !user;
-        if (!isAuthorized) {
-            res.status(403).json({ error: 'Access forbidden: Only HR or Director can approve or reject offer letters.' });
+        const isDirectorRole = (0, auth_1.isDirectorUser)(user);
+        if (!isDirectorRole) {
+            res.status(403).json({ error: 'Access forbidden: Only the Managing Director / Super Admin can approve or reject offer letters.' });
             return;
         }
         const { id } = req.params;
@@ -332,6 +321,10 @@ router.put('/:id/director-review', auth_1.authenticateToken, async (req, res) =>
 router.post('/:id/send', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
+        if (!(0, auth_1.isHrUser)(user)) {
+            res.status(403).json({ error: 'Access forbidden: Only HR or Director can dispatch offer letters.' });
+            return;
+        }
         const { id } = req.params;
         const existing = await (0, exports.resolveOfferLetter)(id);
         if (!existing) {
@@ -389,6 +382,14 @@ const handleOfferResponse = async (req, res) => {
             res.status(404).json({ error: 'Offer letter not found.' });
             return;
         }
+        const user = req.user;
+        const isOwner = (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+            (user?.employeeId && existing.employeeId === user.employeeId) ||
+            (user?.id && existing.employeeId === user.id);
+        if (!(0, auth_1.isDirectorUser)(user) && !isOwner) {
+            res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
+            return;
+        }
         const newStatus = action === 'Accept' ? 'Accepted' : 'Declined';
         const updated = await db_1.prisma.offerLetter.update({
             where: { id: existing.id },
@@ -414,15 +415,27 @@ const handleOfferResponse = async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 };
-router.post('/:id/respond', auth_1.optionalAuth, handleOfferResponse);
-router.put('/:id/respond', auth_1.optionalAuth, handleOfferResponse);
-// DELETE /api/v1/offer-letters/:id (HR deletes a draft or rejected offer letter)
+router.post('/:id/respond', auth_1.authenticateToken, handleOfferResponse);
+router.put('/:id/respond', auth_1.authenticateToken, handleOfferResponse);
+// DELETE /api/v1/offer-letters/:id (HR/Director deletes a draft or rejected offer letter)
 router.delete('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
+        if (!(0, auth_1.isHrUser)(req.user)) {
+            res.status(403).json({ error: 'Access forbidden: Only HR or Director can delete offer letters.' });
+            return;
+        }
         const { id } = req.params;
         const existing = await (0, exports.resolveOfferLetter)(id);
         if (!existing) {
             res.status(404).json({ error: 'Offer letter not found.' });
+            return;
+        }
+        const user = req.user;
+        const isOwner = (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
+            (user?.employeeId && existing.employeeId === user.employeeId) ||
+            (user?.id && existing.employeeId === user.id);
+        if (!(0, auth_1.isDirectorUser)(user) && !isOwner) {
+            res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
             return;
         }
         await db_1.prisma.offerLetter.delete({ where: { id: existing.id } });

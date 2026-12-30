@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.requireRole = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.JWT_SECRET = void 0;
+exports.requireRole = exports.hasAnyRole = exports.isFinanceUser = exports.isManagerUser = exports.isHrUser = exports.isDirectorUser = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.isTokenRevoked = exports.revokeSessionToken = exports.SESSION_COOKIE_MAX_AGE_MS = exports.JWT_SECRET = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const dotenv_1 = __importDefault(require("dotenv"));
@@ -21,6 +21,58 @@ const resolveJwtSecret = () => {
     return crypto_1.default.randomBytes(32).toString('hex');
 };
 exports.JWT_SECRET = resolveJwtSecret();
+const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN?.trim() || '24h');
+exports.SESSION_COOKIE_MAX_AGE_MS = (() => {
+    const raw = process.env.JWT_EXPIRES_IN?.trim() || '24h';
+    const match = raw.match(/^(\d+)([smhd])$/i);
+    if (!match)
+        return 24 * 60 * 60 * 1000;
+    const val = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    const mult = unit === 's' ? 1000 : unit === 'm' ? 60000 : unit === 'h' ? 3600000 : 86400000;
+    return val * mult;
+})();
+const revokedTokenStore = new Map();
+const pruneRevokedTokens = () => {
+    const now = Date.now();
+    for (const [jti, expMs] of revokedTokenStore.entries()) {
+        if (expMs <= now) {
+            revokedTokenStore.delete(jti);
+        }
+    }
+};
+/**
+ * Revoke a JWT session token until its natural expiration timestamp.
+ */
+const revokeSessionToken = (token) => {
+    if (!token)
+        return;
+    try {
+        const decoded = jsonwebtoken_1.default.verify(token, exports.JWT_SECRET);
+        if (decoded?.jti) {
+            const expMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : Date.now() + exports.SESSION_COOKIE_MAX_AGE_MS;
+            revokedTokenStore.set(String(decoded.jti), expMs);
+            pruneRevokedTokens();
+        }
+    }
+    catch {
+        // Already expired or invalid tokens do not need active revocation tracking
+    }
+};
+exports.revokeSessionToken = revokeSessionToken;
+const isTokenRevoked = (jti) => {
+    if (!jti)
+        return false;
+    const expMs = revokedTokenStore.get(jti);
+    if (!expMs)
+        return false;
+    if (expMs <= Date.now()) {
+        revokedTokenStore.delete(jti);
+        return false;
+    }
+    return true;
+};
+exports.isTokenRevoked = isTokenRevoked;
 const computePasswordSignature = (passwordHash) => {
     return crypto_1.default
         .createHmac('sha256', exports.JWT_SECRET)
@@ -31,6 +83,7 @@ const computePasswordSignature = (passwordHash) => {
 exports.computePasswordSignature = computePasswordSignature;
 const signAuthToken = (user, mustChangePassword = false) => {
     return jsonwebtoken_1.default.sign({
+        jti: crypto_1.default.randomUUID(),
         id: user.id,
         email: user.email,
         role: user.role,
@@ -39,17 +92,14 @@ const signAuthToken = (user, mustChangePassword = false) => {
         department: user.department ?? undefined,
         mustChangePassword,
         pwdSig: (0, exports.computePasswordSignature)(user.password)
-    }, exports.JWT_SECRET, { expiresIn: '7d' });
+    }, exports.JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 };
 exports.signAuthToken = signAuthToken;
-const extractTokenFromRequest = (headers, queryToken) => {
+const extractTokenFromRequest = (headers) => {
     const authHeader = headers['authorization'];
     let token = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
         ? authHeader.slice(7).trim()
         : (typeof authHeader === 'string' ? authHeader.split(' ')[1] : undefined);
-    if (!token && queryToken) {
-        token = String(queryToken);
-    }
     if (!token && typeof headers.cookie === 'string') {
         const match = headers.cookie.match(/ewms_session=([^;]+)/);
         if (match) {
@@ -66,6 +116,9 @@ const verifyActiveSessionToken = async (token) => {
     const verified = jsonwebtoken_1.default.verify(token, exports.JWT_SECRET);
     if (!verified?.id) {
         throw new Error('Invalid token payload.');
+    }
+    if (verified.jti && (0, exports.isTokenRevoked)(String(verified.jti))) {
+        throw new Error('Session invalidated: User has logged out. Please sign in again.');
     }
     const user = await db_1.prisma.user.findUnique({
         where: { id: String(verified.id) },
@@ -136,7 +189,7 @@ const verifyActiveSessionToken = async (token) => {
 };
 exports.verifyActiveSessionToken = verifyActiveSessionToken;
 const authenticateToken = async (req, res, next) => {
-    const token = (0, exports.extractTokenFromRequest)(req.headers, req.query?.token);
+    const token = (0, exports.extractTokenFromRequest)(req.headers);
     // Strict Token Authentication: All protected endpoints require a valid token
     if (!token) {
         res.status(401).json({ error: 'Access denied. Missing bearer authorization token.' });
@@ -153,7 +206,7 @@ const authenticateToken = async (req, res, next) => {
 };
 exports.authenticateToken = authenticateToken;
 const optionalAuth = async (req, _res, next) => {
-    const token = (0, exports.extractTokenFromRequest)(req.headers, req.query?.token);
+    const token = (0, exports.extractTokenFromRequest)(req.headers);
     if (token) {
         try {
             req.user = await (0, exports.verifyActiveSessionToken)(token);
@@ -165,57 +218,94 @@ const optionalAuth = async (req, _res, next) => {
     next();
 };
 exports.optionalAuth = optionalAuth;
+const normalizeRole = (role) => (role || '').trim().toLowerCase();
+/**
+ * True only for authoritative Executive Director / Super Admin roles (never email substrings).
+ */
+const isDirectorUser = (user) => {
+    const r = normalizeRole(user?.role);
+    return (r === 'super admin' ||
+        r === 'director' ||
+        r === 'director / ceo' ||
+        r === 'managing director' ||
+        r === 'ceo' ||
+        r === 'cmd');
+};
+exports.isDirectorUser = isDirectorUser;
+/**
+ * True for Directors or explicit HR Officers/Managers (never email substrings).
+ */
+const isHrUser = (user) => {
+    if ((0, exports.isDirectorUser)(user))
+        return true;
+    const r = normalizeRole(user?.role);
+    const dept = normalizeRole(user?.department);
+    return (r === 'hr manager' ||
+        r === 'hr' ||
+        r === 'human resources' ||
+        (r === 'project manager' && dept === 'human resources'));
+};
+exports.isHrUser = isHrUser;
+/**
+ * True for Directors or Project Managers / Team Leads.
+ */
+const isManagerUser = (user) => {
+    if ((0, exports.isDirectorUser)(user))
+        return true;
+    const r = normalizeRole(user?.role);
+    return r === 'project manager' || r === 'manager' || r === 'team lead';
+};
+exports.isManagerUser = isManagerUser;
+/**
+ * True for Directors or Finance / CFO roles.
+ */
+const isFinanceUser = (user) => {
+    if ((0, exports.isDirectorUser)(user))
+        return true;
+    const r = normalizeRole(user?.role);
+    return r === 'cfo' || r === 'finance officer';
+};
+exports.isFinanceUser = isFinanceUser;
+const hasAnyRole = (user, allowedRoles) => {
+    if (!user)
+        return false;
+    if ((0, exports.isDirectorUser)(user))
+        return true;
+    if (!allowedRoles || allowedRoles.length === 0)
+        return true;
+    const userRole = normalizeRole(user.role);
+    return allowedRoles.some((allowed) => {
+        const a = normalizeRole(allowed);
+        if (a === userRole)
+            return true;
+        if (a === 'super admin')
+            return (0, exports.isDirectorUser)(user);
+        if (a === 'project manager')
+            return (0, exports.isManagerUser)(user);
+        if (a === 'hr manager')
+            return (0, exports.isHrUser)(user);
+        if (a === 'cfo' || a === 'finance officer')
+            return (0, exports.isFinanceUser)(user);
+        if (a === 'team member' || a === 'developer') {
+            return userRole === 'employee' || userRole === 'developer' || userRole === 'team member' || userRole === 'intern';
+        }
+        return false;
+    });
+};
+exports.hasAnyRole = hasAnyRole;
 const requireRole = (allowedRoles) => {
     return (req, res, next) => {
         if (!req.user) {
             res.status(401).json({ error: 'Authentication required.' });
             return;
         }
-        const userRole = req.user.role || '';
-        const userEmail = (req.user.email || '').toLowerCase();
-        const isDirector = userRole === 'Super Admin' ||
-            userRole === 'Director / CEO' ||
-            userRole.includes('Director') ||
-            userRole.includes('CMD') ||
-            userEmail.includes('director');
-        const isManager = isDirector ||
-            userRole === 'Project Manager' ||
-            userRole === 'Manager' ||
-            userRole.includes('Manager') ||
-            userEmail.includes('manager');
-        const isHR = isDirector ||
-            userRole === 'HR Manager' ||
-            userRole === 'HR' ||
-            userRole.includes('HR') ||
-            req.user.department === 'Human Resources' ||
-            userEmail.includes('hr');
-        // Director has universal access across all modules
-        if (isDirector) {
-            next();
-            return;
-        }
-        // Match role against allowed list with aliases
-        const isAuthorized = !allowedRoles || allowedRoles.some(allowed => {
-            if (allowed === userRole)
-                return true;
-            if (allowed === 'Super Admin' && isDirector)
-                return true;
-            if (allowed === 'Project Manager' && isManager)
-                return true;
-            if (allowed === 'HR Manager' && isHR)
-                return true;
-            if ((allowed === 'Team Member' || allowed === 'Developer') && (userRole === 'Employee' || userRole === 'Developer' || userRole === 'Team Member'))
-                return true;
-            return false;
-        });
-        if (isAuthorized) {
+        if ((0, exports.hasAnyRole)(req.user, allowedRoles)) {
             next();
         }
         else {
             res.status(403).json({
-                error: `Access forbidden: Role '${userRole}' is not authorized for this enterprise action.`
+                error: `Access forbidden: Role '${req.user.role || 'Unknown'}' is not authorized for this enterprise action.`
             });
-            return;
         }
     };
 };

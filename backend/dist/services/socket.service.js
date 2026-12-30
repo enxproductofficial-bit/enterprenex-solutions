@@ -21,7 +21,7 @@ const initSocketService = (httpServer) => {
                 ? socket.handshake.auth.token
                 : undefined;
             const token = authToken ||
-                (0, auth_1.extractTokenFromRequest)(socket.handshake.headers, socket.handshake.query?.token);
+                (0, auth_1.extractTokenFromRequest)(socket.handshake.headers);
             if (!token) {
                 return next(new Error('Authentication required: Missing session token.'));
             }

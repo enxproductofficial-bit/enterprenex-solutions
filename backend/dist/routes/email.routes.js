@@ -183,11 +183,22 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
         res.status(500).json({ error: error.message });
     }
 });
-// PATCH /api/v1/emails/:id (Toggle star, unread status, or category)
+// PATCH /api/v1/emails/:id (Toggle star, unread status, or category - participant or Director only)
 router.patch('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
         const { isUnread, isStarred, category } = req.body;
+        const existing = await db_1.prisma.enterpriseEmail.findUnique({ where: { id } });
+        if (!existing) {
+            res.status(404).json({ error: 'Email not found.' });
+            return;
+        }
+        const isParticipant = existing.senderEmail?.toLowerCase() === req.user?.email?.toLowerCase() ||
+            existing.recipientEmail?.toLowerCase() === req.user?.email?.toLowerCase();
+        if (!(0, auth_1.isDirectorUser)(req.user) && !isParticipant) {
+            res.status(403).json({ error: 'Access denied: You are not authorized to modify this correspondence.' });
+            return;
+        }
         const data = {};
         if (isUnread !== undefined)
             data.isUnread = Boolean(isUnread);
@@ -211,10 +222,21 @@ router.patch('/:id', auth_1.authenticateToken, async (req, res) => {
         res.status(500).json({ error: error.message });
     }
 });
-// DELETE /api/v1/emails/:id (Delete email)
+// DELETE /api/v1/emails/:id (Delete email - participant or Director only)
 router.delete('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
+        const existing = await db_1.prisma.enterpriseEmail.findUnique({ where: { id } });
+        if (!existing) {
+            res.status(404).json({ error: 'Email not found.' });
+            return;
+        }
+        const isParticipant = existing.senderEmail?.toLowerCase() === req.user?.email?.toLowerCase() ||
+            existing.recipientEmail?.toLowerCase() === req.user?.email?.toLowerCase();
+        if (!(0, auth_1.isDirectorUser)(req.user) && !isParticipant) {
+            res.status(403).json({ error: 'Access denied: You are not authorized to delete this correspondence.' });
+            return;
+        }
         await db_1.prisma.enterpriseEmail.delete({ where: { id } });
         res.json({ message: 'Email deleted successfully.' });
     }

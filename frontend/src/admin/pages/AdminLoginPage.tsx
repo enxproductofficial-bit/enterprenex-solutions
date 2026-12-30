@@ -154,7 +154,7 @@ export const AdminLoginPage: React.FC = () => {
 
           <div className="adm-form-group" style={{ marginBottom: '1.15rem' }}>
             <label className="adm-form-label" style={{ color: 'var(--text-secondary, #6B7280)', fontSize: '0.82rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-              Security Password / Master Passkey
+              Security Password
             </label>
             <div style={{ position: 'relative' }}>
               <Lock size={16} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted, #9CA3AF)' }} />

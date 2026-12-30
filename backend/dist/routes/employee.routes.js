@@ -1,7 +1,4 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
@@ -10,9 +7,25 @@ const security_service_1 = require("../services/security.service");
 const notification_service_1 = require("../services/notification.service");
 const email_service_1 = require("../services/email.service");
 const authSecurity_service_1 = require("../services/authSecurity.service");
-const bcryptjs_1 = __importDefault(require("bcryptjs"));
+const security_1 = require("../middleware/security");
 const router = (0, express_1.Router)();
-// Helper to sanitize employee records before returning via API (zero credential leakage)
+const maskPan = (pan, unmasked = false) => {
+    if (!pan)
+        return undefined;
+    if (unmasked)
+        return pan;
+    const s = String(pan).trim();
+    return s.length > 4 ? `XXXXXX${s.slice(-4)}` : 'XXXXXXXXXX';
+};
+const maskAadhaar = (aadhaar, unmasked = false) => {
+    if (!aadhaar)
+        return undefined;
+    if (unmasked)
+        return aadhaar;
+    const digits = String(aadhaar).replace(/\D/g, '');
+    return digits.length >= 4 ? `XXXX-XXXX-${digits.slice(-4)}` : 'XXXX-XXXX-XXXX';
+};
+// Helper to sanitize employee records before returning via API (zero credential leakage + KYC masking)
 const sanitizeEmployee = (e, isDirectorOrManager, canViewAllPersonalContacts, isDirector, isSelf) => {
     const { password: _p, temporaryPassword: _tp, ...safeEmployee } = e;
     return {
@@ -23,10 +36,10 @@ const sanitizeEmployee = (e, isDirectorOrManager, canViewAllPersonalContacts, is
         address: (canViewAllPersonalContacts || isSelf) ? e.address : undefined,
         salaryMonthly: (isDirectorOrManager || isSelf) ? e.salaryMonthly : undefined,
         ctcAnnual: (isDirectorOrManager || isSelf) ? e.ctcAnnual : undefined,
-        panNumber: (isDirectorOrManager || isSelf) ? (isDirector ? e.panNumber : (e.panNumber ? 'XXXX-XXXX-XXXX' : undefined)) : undefined,
-        panDocUrl: isDirector ? e.panDocUrl : undefined,
-        aadhaarNumber: (isDirectorOrManager || isSelf) ? (isDirector ? e.aadhaarNumber : (e.aadhaarNumber ? `XXXX-XXXX-${String(e.aadhaarNumber).slice(-4)}` : undefined)) : undefined,
-        aadhaarDocUrl: isDirector ? e.aadhaarDocUrl : undefined,
+        panNumber: (isDirectorOrManager || isSelf) ? maskPan(e.panNumber, isDirector) : undefined,
+        panDocUrl: (isDirector || isSelf) ? e.panDocUrl : undefined,
+        aadhaarNumber: (isDirectorOrManager || isSelf) ? maskAadhaar(e.aadhaarNumber, isDirector) : undefined,
+        aadhaarDocUrl: (isDirector || isSelf) ? e.aadhaarDocUrl : undefined,
         resumeUrl: (isDirectorOrManager || isSelf) ? e.resumeUrl : undefined,
         documents: e.documentsJson ? (typeof e.documentsJson === 'string' ? JSON.parse(e.documentsJson) : e.documentsJson) : [],
         skillsMatrix: e.skillsMatrixJson ? (typeof e.skillsMatrixJson === 'string' ? JSON.parse(e.skillsMatrixJson) : e.skillsMatrixJson) : [],
@@ -34,11 +47,17 @@ const sanitizeEmployee = (e, isDirectorOrManager, canViewAllPersonalContacts, is
     };
 };
 // Helper for single employee response sanitation
-const sanitizeSingleEmployee = (e) => {
+const sanitizeSingleEmployee = (e, includeFullKyc = false) => {
     if (!e)
         return e;
     const { password: _p, temporaryPassword: _tp, ...safeEmployee } = e;
-    return safeEmployee;
+    return {
+        ...safeEmployee,
+        panNumber: maskPan(e.panNumber, includeFullKyc),
+        aadhaarNumber: maskAadhaar(e.aadhaarNumber, includeFullKyc),
+        panDocUrl: includeFullKyc ? e.panDocUrl : undefined,
+        aadhaarDocUrl: includeFullKyc ? e.aadhaarDocUrl : undefined
+    };
 };
 // POST /api/employees/generate-id (Generate Unique Sequential Collision-Free Employee ID Server-Side)
 router.post('/generate-id', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
@@ -54,16 +73,9 @@ router.post('/generate-id', auth_1.authenticateToken, (0, auth_1.requireRole)(['
 // GET /api/employees (List all team members - with privacy sanitization for employees)
 router.get('/', auth_1.authenticateToken, async (req, res) => {
     try {
-        const isDirector = Boolean(req.user?.role === 'Super Admin' ||
-            req.user?.role === 'Director' ||
-            req.user?.role === 'Managing Director');
-        const isHr = Boolean(req.user?.role === 'HR' ||
-            req.user?.role === 'HR Manager' ||
-            req.user?.department === 'Human Resources' ||
-            req.user?.department === 'HR' ||
-            req.user?.role?.includes('HR') ||
-            req.user?.email?.includes('hr'));
-        const isManager = Boolean(req.user?.role === 'Project Manager');
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHr = (0, auth_1.isHrUser)(req.user);
+        const isManager = (0, auth_1.isManagerUser)(req.user);
         const isDirectorOrManager = isDirector || isManager || isHr;
         const canViewAllPersonalContacts = isDirector || isHr;
         const employees = await db_1.prisma.employee.findMany({
@@ -82,14 +94,21 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
 // POST /api/employees (HR & Director Employee Onboarding & Registration)
 router.post('/', auth_1.authenticateToken, async (req, res) => {
     try {
-        const isDirector = req.user?.role === 'Super Admin' || req.user?.role === 'Director' || req.user?.role === 'Managing Director';
-        const isHr = req.user?.role === 'HR' || req.user?.role === 'HR Manager' || req.user?.department === 'Human Resources' || req.user?.department === 'HR' || req.user?.role?.includes('HR') || req.user?.email?.includes('hr') || req.user?.role === 'Project Manager';
-        const isManager = req.user?.role === 'Project Manager';
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHr = (0, auth_1.isHrUser)(req.user);
+        const isManager = (0, auth_1.isManagerUser)(req.user);
         if (!isDirector && !isHr && !isManager) {
             res.status(403).json({ error: 'Access forbidden: Only HR or Director can register new employees.' });
             return;
         }
         const data = req.body;
+        for (const docField of [data.resumeUrl, data.panDocUrl, data.aadhaarDocUrl]) {
+            const urlCheck = (0, security_1.validateSafeDocumentUrl)(docField);
+            if (!urlCheck.valid) {
+                res.status(400).json({ error: urlCheck.reason || 'Invalid document upload URL.' });
+                return;
+            }
+        }
         const cleanEmail = (data.email || '').trim().toLowerCase();
         const cleanName = (data.name || '').trim();
         if (!cleanName || !cleanEmail) {
@@ -110,9 +129,9 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
             return;
         }
         const annualCtc = Number(data.ctcAnnual || monthlySalary * 12);
-        // Determine strict RBAC User Role (Never accidentally grant Admin/Director privileges to employees)
+        // Determine strict RBAC User Role (Only Directors can create Super Admin accounts)
         const rawRole = (data.role || data.designation || '').toLowerCase();
-        const userRole = rawRole.includes('director') ? 'Super Admin' :
+        const userRole = (isDirector && (rawRole === 'super admin' || rawRole === 'director' || rawRole === 'managing director')) ? 'Super Admin' :
             (rawRole.includes('hr') || data.department === 'Human Resources' ? 'HR Manager' :
                 (rawRole.includes('manager') ? 'Project Manager' :
                     (rawRole.includes('engineer') || rawRole.includes('developer') ? 'Developer' : 'Team Member')));
@@ -207,7 +226,7 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
         res.status(201).json({
             success: true,
             message: `Employee ${cleanName} (${assignedEmployeeId}) registered and activated. Immediate workspace access established.`,
-            employee: sanitizeSingleEmployee(newEmp),
+            employee: sanitizeSingleEmployee(newEmp, isDirector),
             user: {
                 email: cleanEmail,
                 employeeId: assignedEmployeeId,
@@ -227,7 +246,7 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
 router.put('/:id/approval', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
         if (!isDirector) {
             res.status(403).json({ error: 'Access forbidden: Only Managing Director can approve or reject employee registrations.' });
             return;
@@ -264,7 +283,7 @@ router.put('/:id/approval', auth_1.authenticateToken, async (req, res) => {
         });
         res.json({
             message: `Employee onboarding ${isApprove ? 'Approved' : 'Rejected'}.`,
-            employee: sanitizeSingleEmployee(updated)
+            employee: sanitizeSingleEmployee(updated, isDirector)
         });
     }
     catch (error) {
@@ -275,8 +294,8 @@ router.put('/:id/approval', auth_1.authenticateToken, async (req, res) => {
 router.post('/:id/activate', auth_1.authenticateToken, async (req, res) => {
     try {
         const user = req.user;
-        const isDirector = user?.role === 'Super Admin' || user?.role === 'Director' || user?.role === 'Managing Director';
-        const isHr = user?.role === 'HR' || user?.role === 'HR Manager' || user?.role === 'Project Manager' || user?.department === 'Human Resources';
+        const isDirector = (0, auth_1.isDirectorUser)(user);
+        const isHr = (0, auth_1.isHrUser)(user);
         if (!isDirector && !isHr) {
             res.status(403).json({ error: 'Access forbidden: Only HR or Director can activate employee accounts.' });
             return;
@@ -292,13 +311,14 @@ router.post('/:id/activate', auth_1.authenticateToken, async (req, res) => {
         }
         // Generate secure temporary password
         const temporaryPassword = req.body.password || (0, security_service_1.generateSecureTemporaryPassword)();
-        const hashedPassword = await bcryptjs_1.default.hash(temporaryPassword, 10);
-        // Determine target User role
-        const finalRole = assignedRole || (emp.role.includes('Director') ? 'Super Admin' :
+        const hashedPassword = await (0, authSecurity_service_1.hashPassword)(temporaryPassword);
+        // Determine target User role (only Directors can assign Super Admin)
+        const requestedRole = assignedRole || (emp.role === 'Super Admin' || emp.role === 'Managing Director' ? 'Super Admin' :
             emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
                 emp.role.includes('Manager') ? 'Project Manager' :
                     emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' :
                         'Team Member');
+        const finalRole = !isDirector && requestedRole === 'Super Admin' ? 'Project Manager' : requestedRole;
         // Update Employee and User records in an atomic transaction
         const [updatedEmp] = await db_1.prisma.$transaction([
             db_1.prisma.employee.update({
@@ -368,8 +388,8 @@ router.post('/:id/activate', auth_1.authenticateToken, async (req, res) => {
 // DELETE /api/employees/:id (Director Only)
 router.delete('/:id', auth_1.authenticateToken, async (req, res) => {
     try {
-        const isDirector = req.user?.role === 'Super Admin' || req.user?.role === 'Director' || req.user?.role === 'Managing Director';
-        const isHr = req.user?.role === 'HR' || req.user?.role === 'HR Manager' || req.user?.department === 'Human Resources' || req.user?.role?.includes('HR') || req.user?.email?.includes('hr') || req.user?.role === 'Project Manager';
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHr = (0, auth_1.isHrUser)(req.user);
         if (!isDirector && !isHr) {
             res.status(403).json({ error: 'Access forbidden: Only HR or Director can delete employee records.' });
             return;
@@ -400,6 +420,8 @@ router.delete('/:id', auth_1.authenticateToken, async (req, res) => {
             db_1.prisma.payrollRecord.deleteMany({ where: { employeeId: emp.employeeId } }),
             db_1.prisma.task.deleteMany({ where: { OR: [{ assignedTo: emp.name }, { assignedTo: emp.email }, { assignedTo: emp.employeeId }] } }),
             db_1.prisma.kpiScorecard.deleteMany({ where: { OR: [{ employeeId: emp.employeeId }, { employeeId: emp.id }] } }),
+            db_1.prisma.exitRequest.deleteMany({ where: { OR: [{ employeeId: emp.employeeId }, { employeeId: emp.id }] } }),
+            db_1.prisma.asset.updateMany({ where: { assignedToEmployeeId: emp.employeeId }, data: { assignedToEmployeeId: null, assignedToEmployeeName: null, status: 'Available' } }),
             db_1.prisma.user.deleteMany({ where: { OR: [{ email: emp.email }, { employeeId: emp.employeeId }] } }),
             db_1.prisma.loginSecurity.deleteMany({
                 where: {
@@ -498,9 +520,9 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
             res.status(404).json({ error: 'Employee not found.' });
             return;
         }
-        const isDirector = req.user?.role === 'Super Admin' || req.user?.role === 'Director' || req.user?.role === 'Managing Director';
-        const isHr = req.user?.role === 'HR' || req.user?.role === 'HR Manager' || req.user?.department === 'Human Resources' || req.user?.department === 'HR' || req.user?.role?.includes('HR') || req.user?.email?.includes('hr');
-        const isManager = req.user?.role === 'Project Manager';
+        const isDirector = (0, auth_1.isDirectorUser)(req.user);
+        const isHr = (0, auth_1.isHrUser)(req.user);
+        const isManager = (0, auth_1.isManagerUser)(req.user);
         const isSelf = req.user?.email === emp.email || req.user?.employeeId === emp.employeeId;
         if (!isDirector && !isHr && !isManager && !isSelf) {
             res.status(403).json({ error: 'Access forbidden: Employees cannot modify other employee accounts.' });
@@ -516,9 +538,16 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
                 return;
             }
         }
+        for (const docField of [updates.resumeUrl, updates.panDocUrl, updates.aadhaarDocUrl]) {
+            const urlCheck = (0, security_1.validateSafeDocumentUrl)(docField);
+            if (!urlCheck.valid) {
+                res.status(400).json({ error: urlCheck.reason || 'Invalid document upload URL.' });
+                return;
+            }
+        }
         const canUpdateContact = isDirector || isHr || isSelf;
         const canUpdatePassword = isDirector || isHr || isSelf;
-        const newHash = (canUpdatePassword && updates.password) ? await bcryptjs_1.default.hash(updates.password.trim(), 10) : undefined;
+        const newHash = (canUpdatePassword && updates.password) ? await (0, authSecurity_service_1.hashPassword)(updates.password.trim()) : undefined;
         const updated = await db_1.prisma.employee.update({
             where: { id: emp.id },
             data: {
@@ -562,7 +591,7 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
                 }
             }).catch(err => console.warn('User update sync fallback:', err));
         }
-        res.json({ message: 'Employee record successfully updated.', employee: sanitizeSingleEmployee(updated) });
+        res.json({ message: 'Employee record successfully updated.', employee: sanitizeSingleEmployee(updated, isDirector) });
     }
     catch (error) {
         res.status(500).json({ error: error.message });

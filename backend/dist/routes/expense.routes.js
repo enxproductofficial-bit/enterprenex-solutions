@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const notification_service_1 = require("../services/notification.service");
 const router = (0, express_1.Router)();
 // GET /api/v1/expenses (List expenses)
@@ -35,6 +36,11 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
 router.post('/', auth_1.authenticateToken, async (req, res) => {
     try {
         const { title, category, amount, date, description, receiptUrl } = req.body;
+        const receiptCheck = (0, security_1.validateSafeDocumentUrl)(receiptUrl);
+        if (!receiptCheck.valid) {
+            res.status(400).json({ error: receiptCheck.reason || 'Invalid receipt attachment URL.' });
+            return;
+        }
         if (!title || !category || amount === undefined || amount === null) {
             res.status(400).json({ error: 'Title, category, and amount are required.' });
             return;

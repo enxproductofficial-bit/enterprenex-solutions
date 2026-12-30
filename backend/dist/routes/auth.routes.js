@@ -6,7 +6,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getIdentifierCandidates = void 0;
 const express_1 = require("express");
 const crypto_1 = __importDefault(require("crypto"));
-const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const email_service_1 = require("../services/email.service");
@@ -120,7 +119,7 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                     const defaultHash = emp.password && !(0, authSecurity_service_1.shouldUpgradeHash)(emp.password)
                         ? emp.password
                         : await (0, authSecurity_service_1.hashPassword)(rawPassword);
-                    const empRole = emp.role.includes('Director') ? 'Super Admin' :
+                    const empRole = (emp.role === 'Super Admin' || emp.role === 'Managing Director' || emp.role === 'Director') ? 'Super Admin' :
                         (emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
                             (emp.role.includes('Manager') ? 'Project Manager' :
                                 (emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' : 'Team Member')));
@@ -275,7 +274,7 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                 httpOnly: true,
                 secure: process.env.NODE_ENV === 'production',
                 sameSite: 'lax',
-                maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+                maxAge: auth_1.SESSION_COOKIE_MAX_AGE_MS
             });
             // Update last login timestamp
             await db_1.prisma.user.update({
@@ -368,7 +367,7 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
                     res.status(403).json({ error: 'Portal access revoked: This employee account has been deactivated.' });
                     return;
                 }
-                const defaultHash = emp.password || await bcryptjs_1.default.hash(prevPass, 10);
+                const defaultHash = emp.password || await (0, authSecurity_service_1.hashPassword)(prevPass);
                 user = await db_1.prisma.user.upsert({
                     where: { email: emp.email },
                     update: {
@@ -487,7 +486,7 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000
+            maxAge: auth_1.SESSION_COOKIE_MAX_AGE_MS
         });
         res.json({
             message: 'Password successfully updated! Workspace unlocked.',
@@ -511,7 +510,7 @@ router.post('/change-password', auth_1.authenticateToken, async (req, res) => {
     }
 });
 // POST /api/auth/first-time-setup (Direct Setup with Employee ID and Temporary Password)
-router.post('/first-time-setup', async (req, res) => {
+router.post('/first-time-setup', authSecurity_service_1.loginIpRateLimiter, async (req, res) => {
     try {
         const { identifier, temporaryPassword, newPassword, confirmPassword } = req.body;
         const cleanId = (identifier || '').trim();
@@ -581,7 +580,7 @@ router.post('/first-time-setup', async (req, res) => {
             }
         }
         if (!user && emp) {
-            const defaultHash = emp.password || await bcryptjs_1.default.hash(temporaryPassword, 10);
+            const defaultHash = emp.password || await (0, authSecurity_service_1.hashPassword)(temporaryPassword);
             user = await db_1.prisma.user.upsert({
                 where: { email: emp.email },
                 update: {
@@ -661,7 +660,7 @@ router.post('/first-time-setup', async (req, res) => {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000
+            maxAge: auth_1.SESSION_COOKIE_MAX_AGE_MS
         });
         res.json({
             message: 'Account successfully activated and password configured.',
@@ -941,7 +940,7 @@ router.post('/forgot-password', authSecurity_service_1.loginIpRateLimiter, async
     }
 });
 // GET /api/auth/verify-reset-token (Validates token without consuming it)
-router.get('/verify-reset-token', async (req, res) => {
+router.get('/verify-reset-token', authSecurity_service_1.loginIpRateLimiter, async (req, res) => {
     try {
         const rawToken = String(req.query.token || '').trim();
         if (!rawToken) {
@@ -987,7 +986,7 @@ router.get('/verify-reset-token', async (req, res) => {
     }
 });
 // POST /api/auth/reset-password-with-token (Consumes token and updates administrative password)
-router.post('/reset-password-with-token', async (req, res) => {
+router.post('/reset-password-with-token', authSecurity_service_1.loginIpRateLimiter, async (req, res) => {
     try {
         const { token, newPassword, confirmPassword } = req.body;
         const rawToken = (token || '').trim();
@@ -1231,7 +1230,7 @@ router.post('/activate', authSecurity_service_1.loginIpRateLimiter, async (req, 
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000
+            maxAge: auth_1.SESSION_COOKIE_MAX_AGE_MS
         });
         // Record ISO 27001 Security Audit Log
         try {
@@ -1300,6 +1299,10 @@ router.get('/me', auth_1.authenticateToken, async (req, res) => {
 });
 // POST /api/auth/logout (Secure Session Invalidation)
 router.post('/logout', (req, res) => {
+    const token = (0, auth_1.extractTokenFromRequest)(req.headers);
+    if (token) {
+        (0, auth_1.revokeSessionToken)(token);
+    }
     res.clearCookie('ewms_session', {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',

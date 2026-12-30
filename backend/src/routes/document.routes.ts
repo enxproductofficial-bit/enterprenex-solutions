@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isHrUser, isManagerUser } from '../middleware/auth';
+import { validateSafeDocumentUrl } from '../middleware/security';
 import { logAuditSecurityEntry } from '../services/security.service';
 import crypto from 'crypto';
 
@@ -10,23 +11,11 @@ const router = Router();
 router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { category, employeeId, accessPermission } = req.query as Record<string, string>;
-    const userRole = req.user?.role || '';
-    const userEmail = (req.user?.email || '').toLowerCase();
     const userEmpId = req.user?.employeeId;
 
-    const isDirector =
-      userRole === 'Super Admin' ||
-      userRole === 'Director' ||
-      userRole === 'Managing Director';
-
-    const isHR =
-      isDirector ||
-      userRole === 'HR Manager' ||
-      userRole.includes('HR') ||
-      req.user?.department === 'Human Resources' ||
-      userEmail.includes('hr');
-
-    const isManager = isDirector || userRole === 'Project Manager';
+    const isDirector = isDirectorUser(req.user);
+    const isHR = isHrUser(req.user);
+    const isManager = isManagerUser(req.user);
 
     const where: any = {};
     if (category) where.category = category;
@@ -81,21 +70,10 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
       return;
     }
 
-    const userRole = req.user?.role || '';
-    const userEmail = (req.user?.email || '').toLowerCase();
     const userEmpId = req.user?.employeeId;
 
-    const isDirector =
-      userRole === 'Super Admin' ||
-      userRole === 'Director' ||
-      userRole === 'Managing Director';
-
-    const isHR =
-      isDirector ||
-      userRole === 'HR Manager' ||
-      userRole.includes('HR') ||
-      req.user?.department === 'Human Resources' ||
-      userEmail.includes('hr');
+    const isDirector = isDirectorUser(req.user);
+    const isHR = isHrUser(req.user);
 
     if (!isDirector && !isHR) {
       const isOwner = (userEmpId && doc.employeeId === userEmpId) || (doc.employeeId === req.user?.id);
@@ -139,6 +117,17 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       return;
     }
 
+    const urlCheck = validateSafeDocumentUrl(url);
+    if (!urlCheck.valid) {
+      res.status(400).json({ error: urlCheck.reason || 'Invalid document URL.' });
+      return;
+    }
+
+    const isHrOrDirector = isHrUser(req.user);
+    const targetEmployeeId = isHrOrDirector ? (employeeId || null) : (req.user?.employeeId || req.user?.id || null);
+    const assignedVerificationStatus = isHrOrDirector ? verificationStatus : 'Pending Verification';
+    const assignedPermission = isHrOrDirector ? accessPermission : 'Confidential';
+
     // Generate SHA-256 integrity hash
     const checksumHash = crypto.createHash('sha256').update(`${title}-${Date.now()}-${req.user?.id}`).digest('hex');
 
@@ -151,11 +140,11 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
         fileSize,
         uploadedBy: req.user?.name || 'Administrator',
         uploadDate: new Date().toISOString().split('T')[0],
-        accessPermission,
+        accessPermission: assignedPermission,
         tagsJson: JSON.stringify(tags),
         url,
-        employeeId: employeeId || null,
-        verificationStatus,
+        employeeId: targetEmployeeId,
+        verificationStatus: assignedVerificationStatus,
         checksumHash
       }
     });

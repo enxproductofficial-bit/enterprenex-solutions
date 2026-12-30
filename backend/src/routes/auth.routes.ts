@@ -1,8 +1,14 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { prisma } from '../db';
-import { authenticateToken, AuthRequest, signAuthToken } from '../middleware/auth';
+import {
+  authenticateToken,
+  AuthRequest,
+  signAuthToken,
+  extractTokenFromRequest,
+  revokeSessionToken,
+  SESSION_COOKIE_MAX_AGE_MS
+} from '../middleware/auth';
 import { sendAdminPasswordResetEmail } from '../services/email.service';
 import {
   loginIpRateLimiter,
@@ -138,7 +144,7 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
             ? emp.password 
             : await hashPassword(rawPassword);
 
-          const empRole = emp.role.includes('Director') ? 'Super Admin' :
+          const empRole = (emp.role === 'Super Admin' || emp.role === 'Managing Director' || emp.role === 'Director') ? 'Super Admin' :
             (emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
             (emp.role.includes('Manager') ? 'Project Manager' :
             (emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' : 'Team Member')));
@@ -304,7 +310,7 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+        maxAge: SESSION_COOKIE_MAX_AGE_MS
       });
 
       // Update last login timestamp
@@ -409,7 +415,7 @@ router.post('/change-password', authenticateToken, async (req: AuthRequest, res:
           res.status(403).json({ error: 'Portal access revoked: This employee account has been deactivated.' });
           return;
         }
-        const defaultHash = emp.password || await bcrypt.hash(prevPass, 10);
+        const defaultHash = emp.password || await hashPassword(prevPass);
         user = await prisma.user.upsert({
           where: { email: emp.email },
           update: {
@@ -540,7 +546,7 @@ router.post('/change-password', authenticateToken, async (req: AuthRequest, res:
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
+      maxAge: SESSION_COOKIE_MAX_AGE_MS
     });
 
     res.json({
@@ -565,7 +571,7 @@ router.post('/change-password', authenticateToken, async (req: AuthRequest, res:
 });
 
 // POST /api/auth/first-time-setup (Direct Setup with Employee ID and Temporary Password)
-router.post('/first-time-setup', async (req: Request, res: Response): Promise<void> => {
+router.post('/first-time-setup', loginIpRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const { identifier, temporaryPassword, newPassword, confirmPassword } = req.body;
     const cleanId = (identifier || '').trim();
@@ -646,7 +652,7 @@ router.post('/first-time-setup', async (req: Request, res: Response): Promise<vo
     }
 
     if (!user && emp) {
-      const defaultHash = emp.password || await bcrypt.hash(temporaryPassword, 10);
+      const defaultHash = emp.password || await hashPassword(temporaryPassword);
       user = await prisma.user.upsert({
         where: { email: emp.email },
         update: {
@@ -734,7 +740,7 @@ router.post('/first-time-setup', async (req: Request, res: Response): Promise<vo
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
+      maxAge: SESSION_COOKIE_MAX_AGE_MS
     });
 
     res.json({
@@ -1054,7 +1060,7 @@ router.post('/forgot-password', loginIpRateLimiter, async (req: Request, res: Re
 });
 
 // GET /api/auth/verify-reset-token (Validates token without consuming it)
-router.get('/verify-reset-token', async (req: Request, res: Response): Promise<void> => {
+router.get('/verify-reset-token', loginIpRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const rawToken = String(req.query.token || '').trim();
 
@@ -1107,7 +1113,7 @@ router.get('/verify-reset-token', async (req: Request, res: Response): Promise<v
 });
 
 // POST /api/auth/reset-password-with-token (Consumes token and updates administrative password)
-router.post('/reset-password-with-token', async (req: Request, res: Response): Promise<void> => {
+router.post('/reset-password-with-token', loginIpRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const { token, newPassword, confirmPassword } = req.body;
     const rawToken = (token || '').trim();
@@ -1387,7 +1393,7 @@ router.post('/activate', loginIpRateLimiter, async (req: Request, res: Response)
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
+      maxAge: SESSION_COOKIE_MAX_AGE_MS
     });
 
     // Record ISO 27001 Security Audit Log
@@ -1460,6 +1466,10 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
 
 // POST /api/auth/logout (Secure Session Invalidation)
 router.post('/logout', (req: Request, res: Response): void => {
+  const token = extractTokenFromRequest(req.headers as Record<string, any>);
+  if (token) {
+    revokeSessionToken(token);
+  }
   res.clearCookie('ewms_session', {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
