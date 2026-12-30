@@ -32,6 +32,9 @@ import emailRoutes from './routes/email.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import invoiceRoutes from './routes/invoice.routes';
 import auditRoutes from './routes/audit.routes';
+import clientRoutes from './routes/client.routes';
+import serviceRoutes from './routes/service.routes';
+import cmsRoutes from './routes/cms.routes';
 import { initSocketService } from './services/socket.service';
 import { securityHeaders, sanitizeInputs, rateLimiter, globalErrorHandler, corsOriginValidator } from './middleware/security';
 import { prisma } from './db';
@@ -325,6 +328,9 @@ app.use('/api/v1/emails', emailRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/invoices', invoiceRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
+app.use('/api/v1/clients', clientRoutes);
+app.use('/api/v1/services', serviceRoutes);
+app.use('/api/v1/cms', cmsRoutes);
 
 // ── Backwards-Compatible /api/ Routes Aliasing ──
 app.use('/api/auth', authRoutes);
@@ -350,6 +356,9 @@ app.use('/api/emails', emailRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/audit-logs', auditRoutes);
+app.use('/api/clients', clientRoutes);
+app.use('/api/services', serviceRoutes);
+app.use('/api/cms', cmsRoutes);
 
 // Global Error Handler & Crash Boundary
 app.use(globalErrorHandler);

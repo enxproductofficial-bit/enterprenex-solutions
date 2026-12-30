@@ -50,9 +50,19 @@ const revokeSessionToken = (token) => {
     try {
         const decoded = jsonwebtoken_1.default.verify(token, exports.JWT_SECRET);
         if (decoded?.jti) {
+            const jti = String(decoded.jti);
             const expMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : Date.now() + exports.SESSION_COOKIE_MAX_AGE_MS;
-            revokedTokenStore.set(String(decoded.jti), expMs);
+            revokedTokenStore.set(jti, expMs);
             pruneRevokedTokens();
+            // Persist revocation in PostgreSQL so logouts survive server restarts
+            const revokedModel = db_1.prisma?.revokedToken;
+            if (revokedModel?.upsert) {
+                revokedModel.upsert({
+                    where: { jti },
+                    update: { expiresAt: new Date(expMs) },
+                    create: { jti, userId: decoded.id ? String(decoded.id) : null, expiresAt: new Date(expMs) }
+                }).catch(() => { });
+            }
         }
     }
     catch {
@@ -73,6 +83,28 @@ const isTokenRevoked = (jti) => {
     return true;
 };
 exports.isTokenRevoked = isTokenRevoked;
+const isTokenRevokedPersistent = async (jti) => {
+    if (!jti)
+        return false;
+    if ((0, exports.isTokenRevoked)(jti))
+        return true;
+    try {
+        const revokedModel = db_1.prisma?.revokedToken;
+        if (!revokedModel?.findUnique)
+            return false;
+        const row = await revokedModel.findUnique({ where: { jti } });
+        if (!row)
+            return false;
+        const expMs = row.expiresAt ? new Date(row.expiresAt).getTime() : Date.now() + exports.SESSION_COOKIE_MAX_AGE_MS;
+        if (expMs <= Date.now())
+            return false;
+        revokedTokenStore.set(jti, expMs);
+        return true;
+    }
+    catch {
+        return false;
+    }
+};
 const computePasswordSignature = (passwordHash) => {
     return crypto_1.default
         .createHmac('sha256', exports.JWT_SECRET)
@@ -117,7 +149,7 @@ const verifyActiveSessionToken = async (token) => {
     if (!verified?.id) {
         throw new Error('Invalid token payload.');
     }
-    if (verified.jti && (0, exports.isTokenRevoked)(String(verified.jti))) {
+    if (verified.jti && (await isTokenRevokedPersistent(String(verified.jti)))) {
         throw new Error('Session invalidated: User has logged out. Please sign in again.');
     }
     const user = await db_1.prisma.user.findUnique({

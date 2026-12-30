@@ -355,7 +355,7 @@ export const TeamPage: React.FC = () => {
               <tr>
                 <td>
                   <h1 class="company-name">ENTERPRENEX SOLUTIONS PRIVATE LIMITED</h1>
-                  <div class="company-sub">CIN: U72900PN2023PTC221940 &bull; Corporate Headquarters, Pune, Maharashtra</div>
+                  <div class="company-sub">CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G</div>
                   <div class="company-sub">Official Payroll & Statutory Salary Advice Slip</div>
                 </td>
                 <td style="text-align: right;">
@@ -868,7 +868,7 @@ export const TeamPage: React.FC = () => {
               <img src="${COMPANY_LOGO_BASE64}" alt="Enterprenex Solutions" style="height: 68px; max-width: 340px; object-fit: contain; margin-bottom: 2px;" />
             </div>
             <h1 class="header-title">ENTERPRENEX SOLUTIONS PRIVATE LIMITED</h1>
-            <div class="header-sub">Corporate Identity: U72900MH2026PTC000000 &bull; ISO 9001:2015 Registered Entity</div>
+            <div class="header-sub">CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; ISO 9001:2015 Registered Entity</div>
           </div>
 
           <div class="cert-type">${cert.certType}</div>
@@ -4374,7 +4374,7 @@ export const TeamPage: React.FC = () => {
               </div>
 
               <div style={{ marginTop: '1.5rem', padding: '0.85rem 1rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.75rem', color: '#64748b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Issued under Enterprenex Corporate Seal &bull; CIN: U72900PN2023PTC221940</span>
+                <span>Issued under Enterprenex Corporate Seal &bull; CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N</span>
                 <strong style={{ color: '#047857' }}>✓ Statutorily Active</strong>
               </div>
             </div>

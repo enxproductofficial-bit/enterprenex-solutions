@@ -86,7 +86,7 @@ const sendOfferLetterEmail = async (offerLetter, pdfBuffer) => {
               Warm regards,<br>
               <strong>Human Resources Division</strong><br>
               Enterprenex Solutions Pvt Ltd<br>
-              CIN: U72900PN2026PTC239841
+              CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G
             </p>
           </div>
         </div>

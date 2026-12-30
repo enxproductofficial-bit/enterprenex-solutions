@@ -2070,6 +2070,18 @@
   color: #D1D5DB !important;
 }
 
+.ewms-app .ewms-topbar .adm-user-profile-btn {
+  background: #1A1A1A !important;
+  border: 1px solid #333333 !important;
+  border-radius: 9999px !important;
+  padding: 4px 12px 4px 6px !important;
+}
+
+.ewms-app .ewms-topbar .adm-user-profile-btn:hover {
+  background: #2468C0 !important;
+  border-color: #2468C0 !important;
+}
+
 /* Horizontal Role-Filtered Menu Row (#111111, white text) */
 .ewms-app .ewms-menu-row {
   background: #111111;

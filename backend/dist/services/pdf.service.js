@@ -767,7 +767,7 @@ const generatePayslipPdf = async (item) => {
         const totalDeductions = rec.deductions + rec.pfEmployee + rec.taxDeduction;
         const specs = [
             { text: 'ENTERPRENEX SOLUTIONS PVT LTD', size: 16, bold: true, align: 'center', colorRgb: '0.06 0.09 0.16', gapAfter: 16 },
-            { text: 'CIN: U72900PN2026PTC239841 | www.enterprenexsolution.com', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
+            { text: 'CIN: U62011MR2026OPC484011 | PAN: AAKCE2055N | TAN: MUME19424G', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
             { text: `OFFICIAL SALARY PAYSLIP - ${rec.month.toUpperCase()} ${rec.year}`, size: 13, bold: true, align: 'center', gapAfter: 20 },
             { text: `Pay Slip No: ${rec.payrollNo}    |    Status: ${rec.status}`, size: 10.5, bold: true, gapAfter: 16 },
             { text: `Employee Name: ${rec.employeeName} (${rec.employeeId})`, size: 10.5, gapAfter: 14 },
@@ -826,7 +826,7 @@ const generatePayslipPdf = async (item) => {
   <div class="header">
     <div>
       <div class="logo-text">ENTERPRENEX SOLUTIONS PVT LTD</div>
-      <div style="font-size: 9pt; color: #475569;">CIN: U72900PN2026PTC239841 &bull; Chhatrapati Sambhajinagar, MH</div>
+      <div style="font-size: 9pt; color: #475569;">CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G</div>
     </div>
     <div>
       <div class="title">SALARY PAYSLIP</div>
@@ -901,7 +901,7 @@ const generateRelievingLetterPdf = async (item) => {
     const buildFallbackRelievingPdf = (rec) => {
         const specs = [
             { text: 'ENTERPRENEX SOLUTIONS PVT LTD', size: 16, bold: true, align: 'center', colorRgb: '0.06 0.09 0.16', gapAfter: 16 },
-            { text: 'CIN: U72900PN2026PTC239841 | www.enterprenexsolution.com', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
+            { text: 'CIN: U62011MR2026OPC484011 | PAN: AAKCE2055N | TAN: MUME19424G', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
             { text: 'RELIEVING & EXPERIENCE CERTIFICATE', size: 14, bold: true, align: 'center', gapAfter: 14 },
             { text: 'TO WHOMSOEVER IT MAY CONCERN', size: 12, bold: true, align: 'center', gapAfter: 22 },
             ...wrapTextLines(`This is to certify that ${rec.employeeName} (Employee ID: ${rec.employeeId}) was employed with Enterprenex Solutions Pvt Ltd in the ${rec.department} department holding the designation of ${rec.designation}.`, 88).map((l) => ({ text: l, size: 11, gapAfter: 15 })),
@@ -944,7 +944,7 @@ const generateRelievingLetterPdf = async (item) => {
   <div class="header">
     <div>
       <div class="logo-text">ENTERPRENEX SOLUTIONS PVT LTD</div>
-      <div style="font-size: 9pt; color: #475569;">CIN: U72900PN2026PTC239841 &bull; Chhatrapati Sambhajinagar, MH</div>
+      <div style="font-size: 9pt; color: #475569;">CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G</div>
     </div>
     <div style="text-align: right; font-size: 9.5pt; color: #475569;">
       Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}

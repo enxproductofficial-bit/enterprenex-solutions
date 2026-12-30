@@ -64,9 +64,19 @@ export const revokeSessionToken = (token?: string): void => {
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as any;
     if (decoded?.jti) {
+      const jti = String(decoded.jti);
       const expMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : Date.now() + SESSION_COOKIE_MAX_AGE_MS;
-      revokedTokenStore.set(String(decoded.jti), expMs);
+      revokedTokenStore.set(jti, expMs);
       pruneRevokedTokens();
+      // Persist revocation in PostgreSQL so logouts survive server restarts
+      const revokedModel = (prisma as any)?.revokedToken;
+      if (revokedModel?.upsert) {
+        revokedModel.upsert({
+          where: { jti },
+          update: { expiresAt: new Date(expMs) },
+          create: { jti, userId: decoded.id ? String(decoded.id) : null, expiresAt: new Date(expMs) }
+        }).catch(() => {});
+      }
     }
   } catch {
     // Already expired or invalid tokens do not need active revocation tracking
@@ -82,6 +92,23 @@ export const isTokenRevoked = (jti?: string): boolean => {
     return false;
   }
   return true;
+};
+
+const isTokenRevokedPersistent = async (jti?: string): Promise<boolean> => {
+  if (!jti) return false;
+  if (isTokenRevoked(jti)) return true;
+  try {
+    const revokedModel = (prisma as any)?.revokedToken;
+    if (!revokedModel?.findUnique) return false;
+    const row = await revokedModel.findUnique({ where: { jti } });
+    if (!row) return false;
+    const expMs = row.expiresAt ? new Date(row.expiresAt).getTime() : Date.now() + SESSION_COOKIE_MAX_AGE_MS;
+    if (expMs <= Date.now()) return false;
+    revokedTokenStore.set(jti, expMs);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const computePasswordSignature = (passwordHash: string): string => {
@@ -150,7 +177,7 @@ export const verifyActiveSessionToken = async (token: string): Promise<Authentic
     throw new Error('Invalid token payload.');
   }
 
-  if (verified.jti && isTokenRevoked(String(verified.jti))) {
+  if (verified.jti && (await isTokenRevokedPersistent(String(verified.jti)))) {
     throw new Error('Session invalidated: User has logged out. Please sign in again.');
   }
 

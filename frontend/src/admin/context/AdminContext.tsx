@@ -195,7 +195,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const isOnline = await api.checkBackendHealth();
         if (!isOnline) return;
 
-        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes, invRes, auditRes] = await Promise.allSettled([
+        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes, invRes, auditRes, cltRes, svcRes, cmsRes] = await Promise.allSettled([
           api.getTasks(),
           api.getEmployees(),
           api.getAttendance(),
@@ -212,7 +212,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           api.getLeads(),
           api.getDocuments(),
           api.getInvoices(),
-          api.getAuditLogs()
+          api.getAuditLogs(),
+          api.getClients(),
+          api.getServices(),
+          api.getCms()
         ]);
 
         if (tRes.status === 'fulfilled' && Array.isArray(tRes.value?.tasks)) {
@@ -392,6 +395,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             timestamp: l.timestamp ? new Date(l.timestamp).toLocaleString() : 'Just now'
           }));
           setAuditLogs(mappedLogs);
+        }
+        if (cltRes.status === 'fulfilled' && Array.isArray(cltRes.value?.clients) && cltRes.value.clients.length > 0) {
+          setClients(cltRes.value.clients);
+        }
+        if (svcRes.status === 'fulfilled' && Array.isArray(svcRes.value?.services) && svcRes.value.services.length > 0) {
+          setServices(svcRes.value.services);
+        }
+        if (cmsRes.status === 'fulfilled' && cmsRes.value?.cms) {
+          setCms(prev => ({ ...prev, ...cmsRes.value.cms }));
         }
       } catch (err) {
         console.warn('Backend live sync fallback to local cache:', err);
@@ -607,20 +619,29 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addClient = (clientData: Omit<Client, 'id' | 'createdAt' | 'documents' | 'paymentHistory'>) => {
+    const tempId = 'clt-' + Date.now();
     const newClient: Client = {
       ...clientData,
-      id: 'clt-' + Date.now(),
+      id: tempId,
       documents: [],
       paymentHistory: [],
       createdAt: new Date().toISOString().split('T')[0]
     };
     setClients(prev => [newClient, ...prev]);
+    api.createClient(clientData)
+      .then((res) => {
+        if (res?.client?.id) {
+          setClients(prev => prev.map(c => (c.id === tempId ? res.client : c)));
+        }
+      })
+      .catch(() => {});
     logAction('Created Client', 'Client Management', `Added ${newClient.companyName}`);
     showToast('Client Created', `${newClient.companyName} was added to the directory.`, 'success');
   };
 
   const updateClient = (id: string, updates: Partial<Client>) => {
     setClients(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+    api.updateClient(id, updates).catch(() => {});
     logAction('Updated Client', 'Client Management', `Updated client record for ID: ${id}`);
     showToast('Client Updated', 'Client details saved successfully.', 'success');
   };
@@ -628,6 +649,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteClient = (id: string) => {
     const client = clients.find(c => c.id === id);
     setClients(prev => prev.filter(c => c.id !== id));
+    api.deleteClient(id).catch(() => {});
     logAction('Deleted Client', 'Client Management', `Removed client ${client?.companyName || id}`);
     showToast('Client Removed', 'Client has been deleted.', 'warning');
   };
@@ -708,18 +730,27 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addService = (serviceData: Omit<ServiceCatalogueItem, 'id' | 'leadsCount'>) => {
+    const tempId = 'svc-' + Date.now();
     const newService: ServiceCatalogueItem = {
       ...serviceData,
-      id: 'svc-' + Date.now(),
+      id: tempId,
       leadsCount: 0
     };
     setServices(prev => [...prev, newService]);
+    api.createService(serviceData)
+      .then((res) => {
+        if (res?.service?.id) {
+          setServices(prev => prev.map(s => (s.id === tempId ? res.service : s)));
+        }
+      })
+      .catch(() => {});
     logAction('Added Service', 'Services Management', `Added ${newService.name} to catalogue`);
     showToast('Service Added', `${newService.name} added to service offerings.`, 'success');
   };
 
   const updateService = (id: string, updates: Partial<ServiceCatalogueItem>) => {
     setServices(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s));
+    api.updateService(id, updates).catch(() => {});
     logAction('Updated Service', 'Services Management', `Updated service parameters for ID: ${id}`);
     showToast('Service Updated', 'Service catalogue updated.', 'success');
   };
@@ -729,12 +760,14 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!svc) return;
     const newState = !svc.active;
     setServices(prev => prev.map(s => s.id === id ? { ...s, active: newState } : s));
+    api.updateService(id, { active: newState }).catch(() => {});
     logAction('Toggled Service Status', 'Services Management', `${svc.name} is now ${newState ? 'Active' : 'Inactive'}`);
     showToast('Service Status', `${svc.name} is now ${newState ? 'Active' : 'Inactive'}.`, 'info');
   };
 
   const deleteService = (id: string) => {
     setServices(prev => prev.filter(s => s.id !== id));
+    api.deleteService(id).catch(() => {});
     showToast('Service Removed', 'Service removed from catalogue.', 'warning');
   };
 
@@ -1682,16 +1715,24 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateCms = (updates: Partial<WebsiteCmsData>) => {
-    setCms(prev => ({ ...prev, ...updates }));
+    setCms(prev => {
+      const next = { ...prev, ...updates };
+      api.saveCms(next).catch(() => {});
+      return next;
+    });
     logAction('Updated Website Content', 'CMS & Website', 'Published updates to public website content');
     showToast('CMS Published', 'Website content updated live.', 'success');
   };
 
   const updateEnquiryStatus = (id: string, status: 'New' | 'Contacted' | 'Archived') => {
-    setCms(prev => ({
-      ...prev,
-      contactEnquiries: prev.contactEnquiries.map(e => e.id === id ? { ...e, status } : e)
-    }));
+    setCms(prev => {
+      const next = {
+        ...prev,
+        contactEnquiries: prev.contactEnquiries.map(e => e.id === id ? { ...e, status } : e)
+      };
+      api.saveCms(next).catch(() => {});
+      return next;
+    });
     showToast('Enquiry Updated', `Status changed to ${status}.`, 'info');
   };
 

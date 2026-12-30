@@ -86,6 +86,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const sidebarDragStartXRef = React.useRef<number>(0);
   const sidebarDragStartWidthRef = React.useRef<number>(0);
 
+  // Load Kalam + Figtree fonts exclusively while mounted inside the EWMS staff portal (.ewms-app)
+  useEffect(() => {
+    const linkId = 'ewms-phase5-fonts';
+    if (!document.getElementById(linkId)) {
+      const link = document.createElement('link');
+      link.id = linkId;
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap';
+      document.head.appendChild(link);
+    }
+  }, []);
+
   // Drag Resize Listener for Sidebar
   useEffect(() => {
     if (!isSidebarDragging) return;

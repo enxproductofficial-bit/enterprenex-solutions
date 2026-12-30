@@ -664,7 +664,7 @@ export const DocumentsPage: React.FC = () => {
           <div class="header-bar">
             <div>
               <div class="brand-name">Enterpre<span>nex</span> Solutions Pvt Ltd</div>
-              <div class="brand-sub">CIN: U72900PN2026PTC239841 &bull; Registered Office: Chhatrapati Sambhajinagar, MH</div>
+              <div class="brand-sub">CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G</div>
               <div class="brand-sub">Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Maharashtra 431136</div>
             </div>
             <div class="doc-meta">

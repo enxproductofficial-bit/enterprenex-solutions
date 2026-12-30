@@ -882,6 +882,66 @@ class ApiClient {
     return this.request<{ logs: any[] }>(`/audit-logs${qs ? `?${qs}` : ''}`);
   }
 
+  // 23. Clients, Services Catalogue & CMS
+  async getClients() {
+    return this.request<{ clients: any[] }>('/clients');
+  }
+
+  async createClient(data: any) {
+    return this.request<{ message: string; client: any }>('/clients', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateClient(id: string, updates: any) {
+    return this.request<{ message: string; client: any }>(`/clients/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async deleteClient(id: string) {
+    return this.request<{ message: string }>(`/clients/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async getServices() {
+    return this.request<{ services: any[] }>('/services');
+  }
+
+  async createService(data: any) {
+    return this.request<{ message: string; service: any }>('/services', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateService(id: string, updates: any) {
+    return this.request<{ message: string; service: any }>(`/services/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async deleteService(id: string) {
+    return this.request<{ message: string }>(`/services/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async getCms() {
+    return this.request<{ cms: any | null }>('/cms');
+  }
+
+  async saveCms(cms: any) {
+    return this.request<{ message: string; cms: any }>('/cms', {
+      method: 'PUT',
+      body: JSON.stringify({ cms })
+    });
+  }
+
   // Health check
   async checkBackendHealth(): Promise<boolean> {
     try {

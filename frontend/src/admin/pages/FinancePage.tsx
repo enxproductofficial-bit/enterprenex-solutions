@@ -623,7 +623,7 @@ export const FinancePage: React.FC = () => {
                     <img src="${COMPANY_LOGO_BASE64}" alt="Enterprenex Solutions" style="height: 48px; object-fit: contain; margin-bottom: 6px;" />
                     <h1 class="company-name">ENTERPRENEX SOLUTIONS PRIVATE LIMITED</h1>
                     <div class="company-sub">
-                      CIN: U72900PN2026PTC239841 &bull; ISO 9001:2015 Certified Entity<br/>
+                      CIN: U62011MR2026OPC484011 &bull; PAN: AAKCE2055N &bull; TAN: MUME19424G<br/>
                       Registered Office: Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
                     </div>
                   </td>
@@ -781,7 +781,7 @@ export const FinancePage: React.FC = () => {
               <div class="brand">
                 <img src="${COMPANY_LOGO_BASE64}" style="height: 38px; margin-bottom: 6px;" alt="Logo"/>
                 <h2>ENTERPRENEX SOLUTIONS PRIVATE LIMITED</h2>
-                <p>CIN: U72900MH2024PTC419201 | GSTIN: 27AAACB2212P1ZX</p>
+                <p>CIN: U62011MR2026OPC484011 | PAN: AAKCE2055N | TAN: MUME19424G</p>
                 <p>Corporate Office: Mumbai, Maharashtra, India</p>
               </div>
               <div style="text-align: right;">

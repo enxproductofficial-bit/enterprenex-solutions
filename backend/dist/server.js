@@ -34,6 +34,9 @@ const email_routes_1 = __importDefault(require("./routes/email.routes"));
 const dashboard_routes_1 = __importDefault(require("./routes/dashboard.routes"));
 const invoice_routes_1 = __importDefault(require("./routes/invoice.routes"));
 const audit_routes_1 = __importDefault(require("./routes/audit.routes"));
+const client_routes_1 = __importDefault(require("./routes/client.routes"));
+const service_routes_1 = __importDefault(require("./routes/service.routes"));
+const cms_routes_1 = __importDefault(require("./routes/cms.routes"));
 const socket_service_1 = require("./services/socket.service");
 const security_1 = require("./middleware/security");
 const db_1 = require("./db");
@@ -317,6 +320,9 @@ app.use('/api/v1/emails', email_routes_1.default);
 app.use('/api/v1/dashboard', dashboard_routes_1.default);
 app.use('/api/v1/invoices', invoice_routes_1.default);
 app.use('/api/v1/audit-logs', audit_routes_1.default);
+app.use('/api/v1/clients', client_routes_1.default);
+app.use('/api/v1/services', service_routes_1.default);
+app.use('/api/v1/cms', cms_routes_1.default);
 // ── Backwards-Compatible /api/ Routes Aliasing ──
 app.use('/api/auth', auth_routes_1.default);
 app.use('/api/employees', employee_routes_1.default);
@@ -341,6 +347,9 @@ app.use('/api/emails', email_routes_1.default);
 app.use('/api/dashboard', dashboard_routes_1.default);
 app.use('/api/invoices', invoice_routes_1.default);
 app.use('/api/audit-logs', audit_routes_1.default);
+app.use('/api/clients', client_routes_1.default);
+app.use('/api/services', service_routes_1.default);
+app.use('/api/cms', cms_routes_1.default);
 // Global Error Handler & Crash Boundary
 app.use(security_1.globalErrorHandler);
 // 404 handler

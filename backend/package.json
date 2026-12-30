@@ -21,7 +21,8 @@
     "test:payroll": "tsx src/test-module5-payroll-letters.ts",
     "test:invoices": "tsx src/test-module6-invoices.ts",
     "test:reports": "tsx src/test-module7-reports-dashboard.ts",
-    "test:all": "npm run test:security && npm run test:employees && npm run test:attendance && npm run test:tasks && npm run test:timer && npm run test:payroll && npm run test:invoices && npm run test:reports",
+    "test:persistence": "tsx src/test-phase4-persistence.ts",
+    "test:all": "npm run test:security && npm run test:employees && npm run test:attendance && npm run test:tasks && npm run test:timer && npm run test:payroll && npm run test:invoices && npm run test:reports && npm run test:persistence",
     "postinstall": "node scripts/patch-prisma.js",
     "render-build": "npm install && npm run prisma:generate && npm run build",
     "render-start": "node dist/server.js"
