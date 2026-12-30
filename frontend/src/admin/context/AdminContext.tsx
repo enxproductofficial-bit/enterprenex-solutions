@@ -61,6 +61,7 @@ import {
   INITIAL_NOTIFICATIONS
 } from '../data/initialData';
 import { api, getBackendBaseUrl } from '../api/client';
+import { getIstDateString, getIstTimeString, getIstHourMinute } from '../utils/istTime';
 
 const INITIAL_IP_SETTINGS: IpSecuritySettings = {
   enforceIpRestriction: false,
@@ -995,77 +996,79 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Employee Deleted', `${emp.name} (${emp.employeeId || emp.id}) permanently removed from company roster.`, 'warning');
   };
 
+  const punchInFlightRef = React.useRef(false);
+
   const addLeaveRequest = (leaveData: Omit<LeaveRequest, 'id' | 'status'>) => {
+    const tempId = 'lv-' + Date.now();
     const newLeave: LeaveRequest = {
       ...leaveData,
-      id: 'lv-' + Date.now(),
+      id: tempId,
       status: 'Pending'
     };
     setLeaves(prev => [newLeave, ...prev]);
-    logAction('Leave Requested', 'Team Management', `${newLeave.employeeName} applied for ${newLeave.type} (${newLeave.startDate} to ${newLeave.endDate})`);
-    showToast('Leave Submitted', `Leave request for ${newLeave.employeeName} has been submitted.`, 'success');
 
-    // Async backend sync
-    api.applyLeave(leaveData).catch(err => {
-      console.warn('Backend sync for leave deferred (saved locally):', err);
-    });
+    api.applyLeave(leaveData)
+      .then((res) => {
+        if (res?.leave) {
+          setLeaves(prev => prev.map(l => (l.id === tempId ? { ...newLeave, ...res.leave } : l)));
+        }
+        logAction('Leave Requested', 'Team Management', `${newLeave.employeeName} applied for ${newLeave.type} (${newLeave.startDate} to ${newLeave.endDate})`);
+        showToast('Leave Submitted', res?.message || `Leave request for ${newLeave.employeeName} has been submitted.`, 'success');
+      })
+      .catch((err: any) => {
+        setLeaves(prev => prev.filter(l => l.id !== tempId));
+        showToast('Leave Submission Failed', err?.message || 'Unable to submit leave request.', 'error');
+      });
   };
 
   const updateLeaveStatus = (id: string, status: 'Approved' | 'Rejected') => {
     const targetLeave = leaves.find(l => l.id === id);
+    const previousStatus = targetLeave?.status;
     setLeaves(prev => prev.map(l => l.id === id ? { ...l, status } : l));
-    logAction('Leave Request Processed', 'Team Management', `Leave ID ${id} set to ${status}`);
-    showToast('Leave Request', `Leave request has been ${status}.`, 'info');
 
-    // Cross-module coordination: if approved, update employee attendance on leave date(s)
-    if (status === 'Approved' && targetLeave) {
-      const emp = employees.find(e => e.name === targetLeave.employeeName || (targetLeave.employeeId && e.id === targetLeave.employeeId));
-      setAttendance(prev => {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const isToday = targetLeave.startDate <= todayStr && todayStr <= targetLeave.endDate;
-        if (isToday) {
-          const existing = prev.find(a => a.date === todayStr && a.employeeName === targetLeave.employeeName);
-          if (existing) {
-            return prev.map(a => a.id === existing.id ? { ...a, status: 'On Leave', absenceReason: `Approved ${targetLeave.type}` } : a);
-          } else {
-            return [
-              {
-                id: `att-leave-${Date.now()}`,
-                employeeId: targetLeave.employeeId || emp?.id || emp?.employeeId || 'emp-id',
-                employeeName: targetLeave.employeeName,
-                date: todayStr,
-                checkIn: '-',
-                checkOut: '-',
-                workingHours: 0,
-                status: 'On Leave',
-                absenceReason: `Approved ${targetLeave.type}`
-              },
-              ...prev
-            ];
-          }
+    api.reviewLeave(id, status)
+      .then((res) => {
+        if (res?.leave) {
+          setLeaves(prev => prev.map(l => (l.id === id ? { ...l, ...res.leave } : l)));
         }
-        return prev;
+        logAction('Leave Request Processed', 'Team Management', `Leave ID ${id} set to ${status}`);
+        showToast('Leave Request', res?.message || `Leave request has been ${status}.`, 'info');
+
+        if (status === 'Approved' && targetLeave) {
+          const emp = employees.find(e => e.name === targetLeave.employeeName || (targetLeave.employeeId && e.id === targetLeave.employeeId));
+          setAttendance(prev => {
+            const todayStr = getIstDateString();
+            const isToday = targetLeave.startDate <= todayStr && todayStr <= targetLeave.endDate;
+            if (isToday) {
+              const existing = prev.find(a => a.date === todayStr && a.employeeName === targetLeave.employeeName);
+              if (existing) {
+                return prev.map(a => a.id === existing.id ? { ...a, status: 'On Leave', absenceReason: `Approved ${targetLeave.type}` } : a);
+              }
+              return [
+                {
+                  id: `att-leave-${Date.now()}`,
+                  employeeId: targetLeave.employeeId || emp?.id || emp?.employeeId || 'emp-id',
+                  employeeName: targetLeave.employeeName,
+                  date: todayStr,
+                  checkIn: '-',
+                  checkOut: '-',
+                  workingHours: 0,
+                  status: 'On Leave',
+                  absenceReason: `Approved ${targetLeave.type}`
+                },
+                ...prev
+              ];
+            }
+            return prev;
+          });
+        }
+      })
+      .catch((err: any) => {
+        if (previousStatus) {
+          setLeaves(prev => prev.map(l => (l.id === id ? { ...l, status: previousStatus } : l)));
+        }
+        showToast('Leave Review Failed', err?.message || 'Unable to process leave decision.', 'error');
       });
-
-      // Send real-time notification
-      const newNotif: EwmsNotification = {
-        id: `notif-leave-${Date.now()}`,
-        type: 'LEAVE_STATUS',
-        title: `Leave ${status}: ${targetLeave.employeeName}`,
-        message: `${targetLeave.type} from ${targetLeave.startDate} to ${targetLeave.endDate} was approved by Management.`,
-        recipientRole: 'Employee',
-        recipientEmail: targetLeave.employeeEmail || emp?.email,
-        actionUrl: '/employee',
-        read: false,
-        createdAt: new Date().toISOString()
-      };
-      setNotifications(prev => [newNotif, ...prev]);
-    }
-
-    // Async backend sync
-    api.updateLeaveStatus(id, status).catch(err => {
-      console.warn('Backend sync for leave status update deferred (saved locally):', err);
-    });
   };
 
   const deleteLeaveRequest = (id: string) => {
@@ -1074,13 +1077,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const markAttendanceToday = (status: 'Present' | 'Late' | 'Half Day' | 'Absent' = 'Present') => {
-    if (!currentUser) return;
+    if (!currentUser || punchInFlightRef.current) return;
+    punchInFlightRef.current = true;
+
     const now = new Date();
-    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const dateStr = now.toISOString().split('T')[0];
+    const timeStr = getIstTimeString(now);
+    const dateStr = getIstDateString(now);
+    const { hour: istHour, minute: istMin } = getIstHourMinute(now);
 
     const existingIndex = attendance.findIndex(
       a => a.date === dateStr && (
+        a.employeeId === (currentUser.employeeId || currentUser.id) ||
         a.employeeId === currentUser.id ||
         (currentUser.name && a.employeeName.toLowerCase() === currentUser.name.toLowerCase())
       )
@@ -1089,7 +1096,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (existingIndex >= 0) {
       const existing = attendance[existingIndex];
       if (!existing.checkOut || existing.checkOut === '-') {
-        // Calculate working hours between checkIn and now
         let isHalfDay = false;
         if (existing.checkIn) {
           try {
@@ -1102,9 +1108,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 if (mer.toUpperCase() === 'PM' && h < 12) h += 12;
                 if (mer.toUpperCase() === 'AM' && h === 12) h = 0;
               }
-              const inDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
-              const diffHours = (now.getTime() - inDate.getTime()) / (1000 * 60 * 60);
-              if (diffHours < 4.5) {
+              const diffHours = (istHour * 60 + istMin - (h * 60 + m)) / 60;
+              if (diffHours >= 0 && diffHours < 4) {
                 isHalfDay = true;
               }
             }
@@ -1122,38 +1127,43 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
         setAttendance(updated);
 
-        // Async backend sync
-        api.punchAttendance(finalStatus).catch(err => {
-          console.warn('Backend punch deferred (saved locally):', err);
-        });
-
-        showToast(
-          'Punch Out Recorded',
-          `Checked out at ${timeStr}.${isHalfDay ? ' (Recorded as Half Day - under 4.5 hours)' : ' Great work today!'}`,
-          isHalfDay ? 'warning' : 'success'
-        );
-        return;
-      } else {
-        showToast('Attendance Complete', `You have already checked in at ${existing.checkIn} and checked out at ${existing.checkOut} today.`, 'info');
+        api.punchAttendance(finalStatus)
+          .then((res) => {
+            if (res?.record) {
+              setAttendance(prev => prev.map(a => (a.id === existing.id ? { ...a, ...res.record } : a)));
+            }
+            showToast(
+              'Punch Out Recorded',
+              res?.message || `Checked out at ${timeStr} IST.`,
+              isHalfDay ? 'warning' : 'success'
+            );
+          })
+          .catch((err: any) => {
+            setAttendance(prev => prev.map(a => (a.id === existing.id ? existing : a)));
+            showToast('Punch Out Rejected', err?.message || 'Unable to record check-out.', 'error');
+          })
+          .finally(() => {
+            punchInFlightRef.current = false;
+          });
         return;
       }
+
+      punchInFlightRef.current = false;
+      showToast('Attendance Complete', `You have already checked in at ${existing.checkIn} and checked out at ${existing.checkOut} today.`, 'info');
+      return;
     }
 
-    // Auto calculate late mark if past 9:30 AM
+    // Auto calculate late mark if past 09:30 AM IST
     let initialStatus = status;
-    const isLate = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 30);
+    const isLate = istHour > 9 || (istHour === 9 && istMin > 30);
     if (initialStatus === 'Present' && isLate) {
       initialStatus = 'Late';
     }
 
-    // Async backend sync
-    api.punchAttendance(initialStatus).catch(err => {
-      console.warn('Backend punch deferred (saved locally):', err);
-    });
-
+    const tempId = 'att-' + Date.now();
     const newAtt: AttendanceRecord = {
-      id: 'att-' + Date.now(),
-      employeeId: currentUser.id,
+      id: tempId,
+      employeeId: currentUser.employeeId || currentUser.id,
       employeeName: currentUser.name,
       date: dateStr,
       checkIn: timeStr,
@@ -1161,11 +1171,25 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: initialStatus
     };
     setAttendance(prev => [newAtt, ...prev]);
-    showToast(
-      'Attendance Checked In',
-      `Marked as ${initialStatus} at ${timeStr}${initialStatus === 'Late' ? ' (Late Punch > 09:30 AM)' : ''} (IP: ${detectedIp}).`,
-      initialStatus === 'Late' ? 'warning' : 'success'
-    );
+
+    api.punchAttendance(initialStatus)
+      .then((res) => {
+        if (res?.record) {
+          setAttendance(prev => prev.map(a => (a.id === tempId ? { ...newAtt, ...res.record } : a)));
+        }
+        showToast(
+          'Attendance Checked In',
+          res?.message || `Marked as ${initialStatus} at ${timeStr} IST${initialStatus === 'Late' ? ' (Late Punch > 09:30 AM IST)' : ''}.`,
+          initialStatus === 'Late' ? 'warning' : 'success'
+        );
+      })
+      .catch((err: any) => {
+        setAttendance(prev => prev.filter(a => a.id !== tempId));
+        showToast('Check-In Rejected', err?.message || 'Duplicate or invalid attendance punch.', 'error');
+      })
+      .finally(() => {
+        punchInFlightRef.current = false;
+      });
   };
 
   const updateAttendanceRecord = (recordId: string, updates: Partial<AttendanceRecord>) => {

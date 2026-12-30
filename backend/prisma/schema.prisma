@@ -160,6 +160,8 @@ model AttendanceRecord {
   recordedBy         String?
   recordedAt         DateTime?
   createdAt          DateTime  @default(now())
+
+  @@unique([employeeId, date])
 }
 
 // 4. Leave Applications & Workflow

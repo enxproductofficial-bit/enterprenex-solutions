@@ -14,6 +14,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAdmin } from '../context/useAdmin';
+import { getIstDateString } from '../utils/istTime';
 import type { LeaveRequest, SupportTicket } from '../types';
 import {
   User, Briefcase, Clock, Calendar, MessageCircle,
@@ -37,8 +38,7 @@ const TABS: { key: HubTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 // ── Helpers ──
-const today = () => new Date().toISOString().split('T')[0];
-const nowTime = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+const today = () => getIstDateString();
 const fmtTimer = (secs: number) => {
   const h = Math.floor(secs / 3600).toString().padStart(2, '0');
   const m = Math.floor((secs % 3600) / 60).toString().padStart(2, '0');
@@ -262,22 +262,18 @@ export const EmployeeSelfServiceHub: React.FC = () => {
   // ─── Attendance punch ─────────────────────────────────────────────
   const [punchLoading, setPunchLoading] = useState(false);
 
-  const handlePunchIn = async () => {
+  const handlePunchIn = () => {
+    if (punchLoading) return;
     setPunchLoading(true);
-    setTimeout(() => {
-      markAttendanceToday('Present');
-      showToast('✅ Punched In', `Attendance recorded at ${nowTime()}`, 'success');
-      setPunchLoading(false);
-    }, 800);
+    markAttendanceToday('Present');
+    setTimeout(() => setPunchLoading(false), 400);
   };
 
   const handlePunchOut = () => {
+    if (punchLoading) return;
     setPunchLoading(true);
-    setTimeout(() => {
-      markAttendanceToday('Present');
-      showToast('👋 Punched Out', `Attendance recorded at ${nowTime()}. See you tomorrow!`, 'info');
-      setPunchLoading(false);
-    }, 800);
+    markAttendanceToday('Present');
+    setTimeout(() => setPunchLoading(false), 400);
   };
 
   // ─────────────────────────────────────────────
