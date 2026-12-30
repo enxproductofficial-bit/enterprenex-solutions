@@ -1169,21 +1169,19 @@
   --adm-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.035);
   --adm-shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.05);
 
-  background-color: #fafafa;
-  color: #1a1a1a;
-  font-family: 'Times New Roman', Times, 'Tinos', serif;
+  background-color: #FFFFFF;
+  color: #111111;
+  font-family: var(--ewms-font-ui);
 }
 
 .adm-app.theme-light h1,
 .adm-app.theme-light h2,
 .adm-app.theme-light h3,
 .adm-app.theme-light .adm-page-title-group h1,
-.adm-app.theme-light .adm-card-title,
-.adm-app.theme-light .adm-brand-title {
-  font-family: 'Times New Roman', Times, 'Tinos', serif !important;
+.adm-app.theme-light .adm-card-title {
+  font-family: var(--ewms-font-hand);
   font-weight: 700;
-  letter-spacing: -0.025em;
-  color: #1a1a1a !important;
+  color: #111111;
 }
 
 .adm-app.theme-light .adm-sidebar {
@@ -1289,9 +1287,9 @@
 }
 
 .adm-app.theme-light .adm-kpi-value {
-  color: #1a1a1a;
-  font-family: 'Times New Roman', Times, 'Tinos', serif !important;
-  font-weight: 700;
+  color: #2468C0;
+  font-family: var(--ewms-font-ui);
+  font-weight: 800;
 }
 
 /* FastX Studio Pill Buttons */
@@ -1772,79 +1770,10 @@
 
 
 
-/* ==========================================================================
-   EWMS MODULE TIMES NEW ROMAN & HANDWRITING TYPOGRAPHY ENFORCEMENT
-   ========================================================================== */
-.ewms-module,
-.ewms-section,
-.ewms-module *,
-.ewms-section *,
-.adm-app,
-.adm-app *,
-.adm-modal-overlay,
-.adm-modal-overlay *,
-.adm-app input,
-.adm-app select,
-.adm-app textarea,
-.adm-app button,
-.adm-app table,
-.adm-app th,
-.adm-app td,
-.adm-app h1,
-.adm-app h2,
-.adm-app h3,
-.adm-app h4,
-.adm-app h5,
-.adm-app h6,
-.adm-app p,
-.adm-app span,
-.adm-app a,
-.adm-app label,
-.adm-topbar,
-.adm-sidebar,
-.adm-card,
-.adm-modal-content,
-.adm-modal-header,
-.adm-drawer,
-.adm-toast,
-.adm-toast-container,
-.adm-badge,
-.adm-btn,
-.adm-tab-btn,
-.adm-dropdown,
-.adm-kpi-card,
-.adm-table-wrapper {
-  font-family: 'Times New Roman', Times, 'Tinos', serif !important;
-}
-
-.adm-app.theme-light,
-.adm-app.theme-light *,
-.adm-app.theme-light h1,
-.adm-app.theme-light h2,
-.adm-app.theme-light h3,
-.adm-app.theme-light .adm-page-title-group h1,
-.adm-app.theme-light .adm-card-title,
-.adm-app.theme-light .adm-brand-title,
-.adm-app.theme-light .adm-kpi-value {
-  font-family: 'Times New Roman', Times, 'Tinos', serif !important;
-}
-
-/* Handwriting appearance for authentic digital signature and personal sign-off */
-.font-handwriting,
-.signature-text,
-.signature-script,
-.signature-handwriting,
-.signature-preview,
-.digital-signature,
-.acceptance-signature,
-.handwritten-sign,
-.handwritten-note,
-.director-signoff,
-[data-font="handwriting"] {
-  font-family: 'Dancing Script', 'Caveat', 'Brush Script MT', cursive !important;
-  font-style: italic;
-  font-size: 1.25em;
-  letter-spacing: 0.02em;
+/* ── Phase 5 Note Typography for Personal Accents ── */
+.ewms-app .handwritten-note,
+.ewms-app .ewms-personal-note {
+  font-family: var(--ewms-font-hand) !important;
 }
 
 
@@ -2027,8 +1956,20 @@
   color: #FFFFFF !important;
   border-bottom: 1px solid #222222;
   backdrop-filter: none;
-  height: 64px;
-  padding: 0 1.5rem;
+  height: 70px !important;
+  padding: 0 2rem !important;
+}
+
+.ewms-app .ewms-topbar .adm-brand-title {
+  color: #FFFFFF !important;
+  font-family: var(--ewms-font-ui) !important;
+  font-size: 1.12rem !important;
+  font-weight: 800 !important;
+}
+
+.ewms-app .ewms-topbar .adm-search-box {
+  width: 440px;
+  max-width: 38vw;
 }
 
 .ewms-app .ewms-topbar .adm-search-input {
@@ -2036,7 +1977,7 @@
   background: #1A1A1A !important;
   border: 1px solid #333333 !important;
   color: #FFFFFF !important;
-  font-family: var(--ewms-font-ui);
+  font-family: var(--ewms-font-ui) !important;
 }
 
 .ewms-app .ewms-topbar .adm-search-input::placeholder {
@@ -2082,28 +2023,28 @@
   border-color: #2468C0 !important;
 }
 
-/* Horizontal Role-Filtered Menu Row (#111111, white text) */
+/* Horizontal Role-Filtered Menu Row (#111111, white text, wraps cleanly without horizontal scrollbar) */
 .ewms-app .ewms-menu-row {
   background: #111111;
   color: #FFFFFF;
-  padding: 0.45rem 1.5rem;
+  padding: 0.6rem 2rem;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.55rem;
+  overflow-x: visible;
   border-bottom: 2px solid #2468C0;
-  scrollbar-width: thin;
 }
 
 .ewms-app .ewms-menu-link {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
+  padding: 0.5rem 1rem;
   border-radius: 9999px;
   color: #FFFFFF;
   text-decoration: none;
-  font-family: var(--ewms-font-ui);
+  font-family: var(--ewms-font-ui) !important;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -2137,22 +2078,27 @@
   }
 }
 
-/* Main Content Area & Spacing */
+/* Main Content Area & Expanded Full-Width Sizing */
 .ewms-app .adm-content {
-  padding: 1.75rem 2rem;
-  max-width: 1440px;
+  padding: 2rem 2.5rem !important;
+  max-width: 100% !important;
   margin: 0 auto;
   width: 100%;
   background: #FFFFFF;
   color: #111111;
 }
 
+.ewms-app.adm-app,
+.ewms-app.adm-app * {
+  font-family: var(--ewms-font-ui) !important;
+}
+
 /* Kalam Typography: Titles, Section Headings, Welcome, Card Titles, Personal Notes */
 .ewms-app .adm-page-title-group h1,
 .ewms-app h1.ewms-page-title,
 .ewms-app .ewms-welcome-title {
-  font-family: var(--ewms-font-hand);
-  font-size: 40px;
+  font-family: var(--ewms-font-hand) !important;
+  font-size: 40px !important;
   font-weight: 700;
   color: #111111;
   line-height: 1.15;
@@ -2162,8 +2108,8 @@
 .ewms-app h2,
 .ewms-app .ewms-section-heading,
 .ewms-app .adm-card-title {
-  font-family: var(--ewms-font-hand);
-  font-size: 24px;
+  font-family: var(--ewms-font-hand) !important;
+  font-size: 24px !important;
   font-weight: 700;
   color: #111111;
   line-height: 1.25;
@@ -2173,11 +2119,12 @@
 .ewms-app .ewms-card-title,
 .ewms-app .ewms-personal-note,
 .ewms-app .handwritten-note {
-  font-family: var(--ewms-font-hand);
+  font-family: var(--ewms-font-hand) !important;
+  font-size: 16px;
   color: #111111;
 }
 
-/* Figtree UI & Tabular Numbers */
+/* Figtree UI & Large Tabular Numbers */
 .ewms-app .adm-kpi-value,
 .ewms-app .adm-table,
 .ewms-app .adm-input,
@@ -2185,12 +2132,18 @@
 .ewms-app .adm-btn,
 .ewms-app code,
 .ewms-app time {
-  font-family: var(--ewms-font-ui);
+  font-family: var(--ewms-font-ui) !important;
   font-variant-numeric: tabular-nums;
+}
+
+.ewms-app .adm-kpi-card {
+  padding: 1.65rem 1.75rem !important;
 }
 
 .ewms-app .adm-kpi-value {
   color: #2468C0 !important;
+  font-size: 3rem !important;
+  line-height: 1.08 !important;
   font-weight: 800;
 }
 
@@ -2207,14 +2160,14 @@
 .ewms-app .ewms-alt-section {
   background: #F2F2F2;
   border-radius: 8px;
-  padding: 1.25rem;
+  padding: 1.75rem 2rem;
 }
 
 .ewms-app .ewms-blue-highlight-card {
   background: #2468C0;
   color: #FFFFFF;
   border-radius: 8px;
-  padding: 1.5rem;
+  padding: 1.75rem 2rem;
   box-shadow: 0 4px 16px rgba(36, 104, 192, 0.22);
 }
 

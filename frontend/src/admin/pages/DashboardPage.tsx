@@ -349,7 +349,7 @@ export const DashboardPage: React.FC = () => {
             <div className="adm-kpi-header">
               <span className="adm-kpi-label">Active Tasks</span>
             </div>
-            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{openTasksMetricCount}</div>
+            <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{openTasksMetricCount}</div>
             <div className="adm-kpi-footer">Across 9-stage Kanban flow</div>
           </div>
 
@@ -357,7 +357,7 @@ export const DashboardPage: React.FC = () => {
             <div className="adm-kpi-header">
               <span className="adm-kpi-label">Logged Hours</span>
             </div>
-            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{loggedHoursMetricTotal}h</div>
+            <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{loggedHoursMetricTotal}h</div>
             <div className="adm-kpi-footer">Server-validated sprint hours</div>
           </div>
 
@@ -365,7 +365,7 @@ export const DashboardPage: React.FC = () => {
             <div className="adm-kpi-header">
               <span className="adm-kpi-label">Leave Requests</span>
             </div>
-            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{pendingLeavesMetricCount}</div>
+            <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{pendingLeavesMetricCount}</div>
             <div className="adm-kpi-footer">Pending approvals queue</div>
           </div>
 
@@ -373,7 +373,7 @@ export const DashboardPage: React.FC = () => {
             <div className="adm-kpi-header">
               <span className="adm-kpi-label">Attendance Status</span>
             </div>
-            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{attendancePunchedIn ? 'IN' : 'OUT'}</div>
+            <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{attendancePunchedIn ? 'IN' : 'OUT'}</div>
             <div className="adm-kpi-footer">{attendancePunchedIn ? `Checked in at ${punchInTime} IST` : 'Shift awaiting punch-in'}</div>
           </div>
         </div>
