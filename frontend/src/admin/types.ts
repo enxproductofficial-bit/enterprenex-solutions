@@ -181,7 +181,7 @@ export interface Lead {
 }
 
 // 6. Finance & Billing
-export type InvoiceStatus = 'Paid' | 'Pending' | 'Overdue' | 'Draft';
+export type InvoiceStatus = 'Paid' | 'Partially Paid' | 'Pending' | 'Overdue' | 'Draft';
 
 export interface InvoiceItem {
   description: string;
@@ -189,6 +189,15 @@ export interface InvoiceItem {
   rate: number;
   taxPercent: number;
   amount: number;
+}
+
+export interface InvoicePaymentRecord {
+  id: string;
+  amount: number;
+  method: string;
+  reference?: string;
+  date: string;
+  recordedBy?: string;
 }
 
 export interface Invoice {
@@ -201,10 +210,15 @@ export interface Invoice {
   dueDate: string;
   items: InvoiceItem[];
   subtotal: number;
+  gstType?: 'intra' | 'inter' | 'zero';
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
   taxAmount: number; // GST 18%
   totalAmount: number;
   status: InvoiceStatus;
   paidAmount: number;
+  payments?: InvoicePaymentRecord[];
   paymentDate?: string;
   paymentMethod?: string;
   paymentReference?: string;

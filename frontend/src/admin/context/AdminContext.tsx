@@ -195,7 +195,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const isOnline = await api.checkBackendHealth();
         if (!isOnline) return;
 
-        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes] = await Promise.allSettled([
+        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes, invRes] = await Promise.allSettled([
           api.getTasks(),
           api.getEmployees(),
           api.getAttendance(),
@@ -210,7 +210,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           api.getMeetings(),
           api.getExpenses(),
           api.getLeads(),
-          api.getDocuments()
+          api.getDocuments(),
+          api.getInvoices()
         ]);
 
         if (tRes.status === 'fulfilled' && tRes.value.tasks?.length > 0) {
@@ -373,6 +374,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             verifiedAt: d.verifiedAt
           }));
           setDocuments(mappedDocs);
+        }
+        if (invRes.status === 'fulfilled' && Array.isArray(invRes.value?.invoices) && invRes.value.invoices.length > 0) {
+          setInvoices(invRes.value.invoices);
         }
       } catch (err) {
         console.warn('Backend live sync fallback to local cache:', err);
@@ -803,32 +807,71 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addInvoice = (invData: Omit<Invoice, 'id' | 'paidAmount'>) => {
+    const tempId = 'inv-' + Date.now();
     const newInv: Invoice = {
       ...invData,
-      id: 'inv-' + Date.now(),
+      id: tempId,
       paidAmount: invData.status === 'Paid' ? invData.totalAmount : 0
     };
     setInvoices(prev => [newInv, ...prev]);
-    logAction('Generated Invoice', 'Finance & Billing', `Created invoice ${newInv.invoiceNumber} for ₹${newInv.totalAmount.toLocaleString('en-IN')}`);
-    showToast('Invoice Created', `${newInv.invoiceNumber} generated for ${newInv.clientName}.`, 'success');
+    api.createInvoice(invData)
+      .then((res) => {
+        if (res?.invoice) {
+          setInvoices(prev => prev.map(inv => (inv.id === tempId ? res.invoice : inv)));
+        }
+        logAction('Generated Invoice', 'Finance & Billing', `Created invoice ${newInv.invoiceNumber} for ₹${newInv.totalAmount.toLocaleString('en-IN')}`);
+        showToast('Invoice Created', `${newInv.invoiceNumber} generated for ${newInv.clientName}.`, 'success');
+      })
+      .catch((err: any) => {
+        setInvoices(prev => prev.filter(inv => inv.id !== tempId));
+        showToast('Invoice Creation Failed', err?.message || 'Unable to save invoice.', 'error');
+      });
   };
 
   const updateInvoice = (id: string, updates: Partial<Invoice>) => {
     setInvoices(prev => prev.map(inv => inv.id === id ? { ...inv, ...updates } : inv));
+    api.updateInvoice(id, updates).catch(() => {});
     showToast('Invoice Updated', 'Invoice saved.', 'success');
+  };
+
+  const recordInvoicePayment = (id: string, amount: number, method = 'Direct Bank Transfer', reference?: string) => {
+    const inv = invoices.find(i => i.id === id);
+    if (!inv) return;
+    const prevSnapshot = inv;
+    const nextPaid = Math.min(inv.totalAmount, Math.round(((inv.paidAmount || 0) + Number(amount)) * 100) / 100);
+    const isFullyPaid = nextPaid >= inv.totalAmount - 0.01;
+    const ref = reference || `CMS-UTR-${Date.now().toString().slice(-6)}`;
+
+    setInvoices(prev => prev.map(i => i.id === id ? {
+      ...i,
+      paidAmount: nextPaid,
+      status: isFullyPaid ? 'Paid' : 'Partially Paid',
+      paymentDate: isFullyPaid ? new Date().toISOString().split('T')[0] : i.paymentDate,
+      paymentMethod: method,
+      paymentReference: ref
+    } : i));
+
+    api.recordInvoicePayment(id, amount, method, ref)
+      .then((res) => {
+        if (res?.invoice) {
+          setInvoices(prev => prev.map(i => (i.id === id ? res.invoice : i)));
+        }
+        logAction(isFullyPaid ? 'Invoice Paid' : 'Partial Payment', 'Finance & Billing', `Recorded ₹${Number(amount).toLocaleString('en-IN')} on ${inv.invoiceNumber}`);
+        showToast(isFullyPaid ? 'Settlement Completed' : 'Partial Payment Recorded', res?.message || `Updated ${inv.invoiceNumber}.`, 'success');
+      })
+      .catch((err: any) => {
+        setInvoices(prev => prev.map(i => (i.id === id ? prevSnapshot : i)));
+        showToast('Payment Rejected', err?.message || 'Unable to record payment.', 'error');
+      });
   };
 
   const markInvoicePaid = (id: string, method = 'Direct Bank Transfer') => {
     const inv = invoices.find(i => i.id === id);
-    setInvoices(prev => prev.map(i => i.id === id ? {
-      ...i,
-      status: 'Paid',
-      paidAmount: i.totalAmount,
-      paymentDate: new Date().toISOString().split('T')[0],
-      paymentMethod: method
-    } : i));
-    logAction('Invoice Paid', 'Finance & Billing', `Marked ${inv?.invoiceNumber} as Paid (₹${inv?.totalAmount.toLocaleString('en-IN')})`);
-    showToast('Payment Recorded', `${inv?.invoiceNumber} marked as Fully Paid.`, 'success');
+    if (!inv) return;
+    const remaining = Math.max(0, Math.round((inv.totalAmount - (inv.paidAmount || 0)) * 100) / 100);
+    if (remaining > 0) {
+      recordInvoicePayment(id, remaining, method);
+    }
   };
 
   const sendPaymentReminder = (id: string) => {
@@ -2220,6 +2263,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteLead,
         addInvoice,
         updateInvoice,
+        recordInvoicePayment,
         markInvoicePaid,
         sendPaymentReminder,
         addExpense,

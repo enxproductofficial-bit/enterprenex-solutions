@@ -829,6 +829,39 @@ class ApiClient {
     return this.request<any>('/dashboard/executive');
   }
 
+  // 21. Invoices & 18% GST Billing
+  async getInvoices(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request<{ invoices: any[] }>(`/invoices${qs ? `?${qs}` : ''}`);
+  }
+
+  async createInvoice(data: any) {
+    return this.request<{ message: string; invoice: any }>('/invoices', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateInvoice(id: string, updates: any) {
+    return this.request<{ message: string; invoice: any }>(`/invoices/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async recordInvoicePayment(id: string, amount: number, method = 'NEFT / Bank Transfer', reference?: string, date?: string) {
+    return this.request<{ message: string; invoice: any }>(`/invoices/${id}/payments`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, method, reference, date })
+    });
+  }
+
+  async deleteInvoice(id: string) {
+    return this.request<{ message: string }>(`/invoices/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
   // Health check
   async checkBackendHealth(): Promise<boolean> {
     try {

@@ -19,6 +19,7 @@
     "test:tasks": "tsx src/test-module3-tasks.ts",
     "test:timer": "tsx src/test-module4-timer.ts",
     "test:payroll": "tsx src/test-module5-payroll-letters.ts",
+    "test:invoices": "tsx src/test-module6-invoices.ts",
     "postinstall": "node scripts/patch-prisma.js",
     "render-build": "npm install && npm run prisma:generate && npm run build",
     "render-start": "node dist/server.js"

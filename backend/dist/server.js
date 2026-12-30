@@ -32,6 +32,7 @@ const lead_routes_1 = __importDefault(require("./routes/lead.routes"));
 const document_routes_1 = __importDefault(require("./routes/document.routes"));
 const email_routes_1 = __importDefault(require("./routes/email.routes"));
 const dashboard_routes_1 = __importDefault(require("./routes/dashboard.routes"));
+const invoice_routes_1 = __importDefault(require("./routes/invoice.routes"));
 const socket_service_1 = require("./services/socket.service");
 const security_1 = require("./middleware/security");
 const db_1 = require("./db");
@@ -313,6 +314,7 @@ app.use('/api/v1/leads', lead_routes_1.default);
 app.use('/api/v1/documents', document_routes_1.default);
 app.use('/api/v1/emails', email_routes_1.default);
 app.use('/api/v1/dashboard', dashboard_routes_1.default);
+app.use('/api/v1/invoices', invoice_routes_1.default);
 // ── Backwards-Compatible /api/ Routes Aliasing ──
 app.use('/api/auth', auth_routes_1.default);
 app.use('/api/employees', employee_routes_1.default);
@@ -335,6 +337,7 @@ app.use('/api/leads', lead_routes_1.default);
 app.use('/api/documents', document_routes_1.default);
 app.use('/api/emails', email_routes_1.default);
 app.use('/api/dashboard', dashboard_routes_1.default);
+app.use('/api/invoices', invoice_routes_1.default);
 // Global Error Handler & Crash Boundary
 app.use(security_1.globalErrorHandler);
 // 404 handler

@@ -59,8 +59,17 @@ export const InvoicePreviewDrawer: React.FC<InvoicePreviewDrawerProps> = ({
     setShowPayModal(false);
   };
 
-  const cgst = Math.round(invoice.taxAmount / 2);
-  const sgst = Math.round(invoice.taxAmount / 2);
+  const gstMode = invoice.gstType || 'intra';
+  const cgst = gstMode === 'intra'
+    ? (typeof invoice.cgstAmount === 'number' ? invoice.cgstAmount : Math.round(invoice.taxAmount / 2))
+    : 0;
+  const sgst = gstMode === 'intra'
+    ? (typeof invoice.sgstAmount === 'number' ? invoice.sgstAmount : (invoice.taxAmount - cgst))
+    : 0;
+  const igst = gstMode === 'inter'
+    ? (typeof invoice.igstAmount === 'number' ? invoice.igstAmount : invoice.taxAmount)
+    : 0;
+  const balanceRemaining = Math.max(0, invoice.totalAmount - (invoice.paidAmount || 0));
 
   return (
     <div className="adm-drawer-overlay" onClick={onClose}>
@@ -75,15 +84,14 @@ export const InvoicePreviewDrawer: React.FC<InvoicePreviewDrawerProps> = ({
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
               <span className="adm-badge adm-badge-primary">{invoice.type}</span>
               <span
-                className={`adm-badge ${
-                  invoice.status === 'Paid'
+                className={`adm-badge ${invoice.status === 'Paid'
                     ? 'adm-badge-success'
                     : invoice.status === 'Pending'
-                    ? 'adm-badge-warning'
-                    : invoice.status === 'Overdue'
-                    ? 'adm-badge-danger'
-                    : 'adm-badge-neutral'
-                }`}
+                      ? 'adm-badge-warning'
+                      : invoice.status === 'Overdue'
+                        ? 'adm-badge-danger'
+                        : 'adm-badge-neutral'
+                  }`}
               >
                 {invoice.status.toUpperCase()}
               </span>
@@ -380,14 +388,30 @@ export const InvoicePreviewDrawer: React.FC<InvoicePreviewDrawerProps> = ({
                   <span>Taxable Subtotal:</span>
                   <span style={{ fontWeight: 600, color: '#111827' }}>₹{invoice.subtotal.toLocaleString('en-IN')}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
-                  <span>Central GST (CGST @ 9%):</span>
-                  <span>₹{cgst.toLocaleString('en-IN')}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
-                  <span>State GST (SGST @ 9%):</span>
-                  <span>₹{sgst.toLocaleString('en-IN')}</span>
-                </div>
+                {gstMode === 'intra' && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
+                      <span>Central GST (CGST @ 9%):</span>
+                      <span>₹{cgst.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
+                      <span>State GST (SGST @ 9%):</span>
+                      <span>₹{sgst.toLocaleString('en-IN')}</span>
+                    </div>
+                  </>
+                )}
+                {gstMode === 'inter' && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
+                    <span>Integrated GST (IGST @ 18%):</span>
+                    <span>₹{igst.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {gstMode === 'zero' && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', color: '#4b5563' }}>
+                    <span>GST (Export / Zero-Rated LUT):</span>
+                    <span>₹0</span>
+                  </div>
+                )}
                 <div
                   style={{
                     display: 'flex',
@@ -396,15 +420,27 @@ export const InvoicePreviewDrawer: React.FC<InvoicePreviewDrawerProps> = ({
                     borderTop: '2px solid #111827',
                     fontWeight: 900,
                     fontSize: '1.15rem',
-                    color: '#1070C8',
+                    color: '#2468C0',
                     marginTop: '4px'
                   }}
                 >
                   <span>Grand Total Payable:</span>
                   <span>₹{invoice.totalAmount.toLocaleString('en-IN')}</span>
                 </div>
+                {(invoice.paidAmount || 0) > 0 && (
+                  <div style={{ marginTop: '4px', fontSize: '0.8rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 700 }}>
+                      <span>Paid Received:</span>
+                      <span>₹{(invoice.paidAmount || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#dc2626', fontWeight: 700 }}>
+                      <span>Balance Remaining:</span>
+                      <span>₹{balanceRemaining.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                )}
                 <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#6b7280' }}>
-                  (Inclusive of 18% Total Integrated GST)
+                  {gstMode === 'zero' ? '(Zero-Rated / Exempt Supply)' : '(Inclusive of 18% Statutory GST)'}
                 </div>
               </div>
             </div>

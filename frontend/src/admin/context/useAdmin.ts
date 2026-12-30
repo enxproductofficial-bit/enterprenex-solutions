@@ -102,6 +102,7 @@ export interface AdminContextType {
   // Finance actions
   addInvoice: (invoice: Omit<Invoice, 'id' | 'paidAmount'>) => void;
   updateInvoice: (id: string, updates: Partial<Invoice>) => void;
+  recordInvoicePayment: (id: string, amount: number, method?: string, reference?: string) => void;
   markInvoicePaid: (id: string, method?: string) => void;
   sendPaymentReminder: (id: string) => void;
   addExpense: (expense: Omit<ExpenseRecord, 'id'>) => void;

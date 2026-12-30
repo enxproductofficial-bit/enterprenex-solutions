@@ -37,7 +37,7 @@ const InvoicePreviewDrawer = lazy(() =>
 );
 
 export const FinancePage: React.FC = () => {
-  const { invoices, expenses, clients, projects, employees, currentUser, addInvoice, updateInvoice, markInvoicePaid, sendPaymentReminder, addExpense, showToast } = useAdmin();
+  const { invoices, expenses, clients, projects, employees, currentUser, addInvoice, updateInvoice, recordInvoicePayment, markInvoicePaid, sendPaymentReminder, addExpense, showToast } = useAdmin();
   const [tab, setTab] = useState<'dashboard' | 'invoices' | 'payables' | 'contracts' | 'expenses' | 'payroll' | 'gst'>('dashboard');
   const [selectedPayMonth, setSelectedPayMonth] = useState('October 2026');
   const [payrollRecords, setPayrollRecords] = useState<any[]>([]);
@@ -331,6 +331,10 @@ export const FinancePage: React.FC = () => {
         amount: (Number(it.quantity) || 1) * (Number(it.rate) || 0)
       })),
       subtotal: fSubtotal,
+      gstType: fGstType,
+      cgstAmount: fCgst,
+      sgstAmount: fSgst,
+      igstAmount: fIgst,
       taxAmount: fTotalTax,
       totalAmount: fGrandTotal,
       status: fType === 'Quotation' ? 'Draft' : 'Pending',
@@ -1308,11 +1312,17 @@ export const FinancePage: React.FC = () => {
                     <td>
                       <span className={`adm-badge ${
                         inv.status === 'Paid' ? 'adm-badge-success' :
+                        inv.status === 'Partially Paid' ? 'adm-badge-info' :
                         inv.status === 'Pending' ? 'adm-badge-warning' :
                         inv.status === 'Overdue' ? 'adm-badge-danger' : 'adm-badge-neutral'
                       }`}>
                         {inv.status}
                       </span>
+                      {(inv.paidAmount || 0) > 0 && inv.status !== 'Paid' && (
+                        <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-dim)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                          Paid ₹{(inv.paidAmount || 0).toLocaleString('en-IN')} / Due ₹{Math.max(0, inv.totalAmount - (inv.paidAmount || 0)).toLocaleString('en-IN')}
+                        </div>
+                      )}
                     </td>
                     <td className="adm-table-sticky-right" style={{ minWidth: '180px' }} onClick={e => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
@@ -2128,32 +2138,40 @@ export const FinancePage: React.FC = () => {
             <span className="adm-badge adm-badge-success">GSTIN: 27AAACB2212P1ZX</span>
           </div>
 
-          <div className="adm-table-container">
+            <div className="adm-table-container">
             <table className="adm-table">
               <thead>
                 <tr>
                   <th>Client Company</th>
-                  <th>Client GSTIN</th>
+                  <th>GST Mode</th>
                   <th>Taxable Turnover</th>
                   <th>CGST (9%)</th>
                   <th>SGST (9%)</th>
-                  <th>Total GST (18%)</th>
+                  <th>IGST (18%)</th>
+                  <th>Total GST</th>
                 </tr>
               </thead>
               <tbody>
-                {invoices.filter(i => i.status === 'Paid').map(inv => {
+                {invoices.filter(i => i.status === 'Paid' || i.status === 'Partially Paid' || i.status === 'Pending').map(inv => {
                   const subtotal = inv.subtotal;
-                  const cgst = Math.round(subtotal * 0.09);
-                  const sgst = Math.round(subtotal * 0.09);
-                  const totalGst = cgst + sgst;
+                  const gstMode = inv.gstType || 'intra';
+                  const cgst = typeof inv.cgstAmount === 'number' ? inv.cgstAmount : (gstMode === 'intra' ? Math.round(subtotal * 0.09) : 0);
+                  const sgst = typeof inv.sgstAmount === 'number' ? inv.sgstAmount : (gstMode === 'intra' ? Math.round(subtotal * 0.09) : 0);
+                  const igst = typeof inv.igstAmount === 'number' ? inv.igstAmount : (gstMode === 'inter' ? Math.round(subtotal * 0.18) : 0);
+                  const totalGst = cgst + sgst + igst;
 
                   return (
                     <tr key={inv.id}>
                       <td style={{ fontWeight: 700, color: 'var(--adm-text, #1a1a1a)' }}>{inv.clientName}</td>
-                      <td><code>27AAACB{inv.id.replace('inv-', '99')}P1ZX</code></td>
+                      <td>
+                        <span className="adm-badge adm-badge-neutral">
+                          {gstMode === 'inter' ? 'Inter-State (IGST)' : gstMode === 'zero' ? 'Zero-Rated' : 'Intra-State (CGST+SGST)'}
+                        </span>
+                      </td>
                       <td>₹{subtotal.toLocaleString('en-IN')}</td>
                       <td>₹{cgst.toLocaleString('en-IN')}</td>
                       <td>₹{sgst.toLocaleString('en-IN')}</td>
+                      <td>₹{igst.toLocaleString('en-IN')}</td>
                       <td style={{ fontWeight: 700, color: 'var(--adm-primary)' }}>₹{totalGst.toLocaleString('en-IN')}</td>
                     </tr>
                   );
@@ -2753,23 +2771,12 @@ export const FinancePage: React.FC = () => {
 
             <form onSubmit={(e) => {
               e.preventDefault();
-              const existingPaid = paymentModalInvoice.paidAmount || 0;
-              const newTotalPaid = existingPaid + Number(payAmountInput);
-              const isFullyPaid = newTotalPaid >= paymentModalInvoice.totalAmount;
               const ref = payRefInput || `CMS-UTR-${Date.now().toString().slice(-6)}`;
-
-              updateInvoice(paymentModalInvoice.id, {
-                paidAmount: newTotalPaid,
-                paymentMethod: payMethodInput,
-                paymentReference: ref,
-                paymentDate: new Date().toISOString().split('T')[0],
-                status: isFullyPaid ? 'Paid' : 'Pending'
-              });
-
-              showToast(
-                isFullyPaid ? 'Settlement Completed' : 'Partial Payment Recorded',
-                `Recorded ₹${Number(payAmountInput).toLocaleString('en-IN')} via ${payMethodInput} (Ref: ${ref}).`,
-                'success'
+              recordInvoicePayment(
+                paymentModalInvoice.id,
+                Number(payAmountInput),
+                payMethodInput,
+                ref
               );
 
               // Auto-generate official payment receipt
