@@ -687,7 +687,7 @@ export const SERVICES_DATA: Record<string, ServiceData> = {
     sections: [
       'End-to-End Development',
       'Offshore Team',
-      'Nearshore Team',
+      'Dedicated Software Team',
       'Dedicated PM',
       'Quality Assurance'
     ],

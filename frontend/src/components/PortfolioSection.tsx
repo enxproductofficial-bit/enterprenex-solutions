@@ -517,7 +517,7 @@ export default function PortfolioSection() {
                 marginBottom: '0.75rem'
               }}
             >
-              1.4 Lead Generation & Quotation Enquiries
+              Lead Generation & Quotation Enquiries
             </span>
             <h3 style={{ fontSize: 'clamp(1.4rem, 2.2vw, 1.9rem)', fontWeight: 800, margin: '0 0 0.5rem 0', color: '#ffffff' }}>
               Need a Custom Platform or Enterprise Software Architecture?

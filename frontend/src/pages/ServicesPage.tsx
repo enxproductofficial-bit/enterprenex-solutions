@@ -15,7 +15,7 @@ const CATEGORIES = [
     services: [
       { name: 'Staff Augmentation', icon: '👥', slug: 'staff-augmentation', desc: 'Scale your engineering capacity with vetted remote developers on demand.' },
       { name: 'Dedicated Teams', icon: '🏢', slug: 'dedicated-teams', desc: 'Full autonomous squads working exclusively on your product roadmap.' },
-      { name: 'Software Outsourcing', icon: '🌐', slug: 'software-outsourcing', desc: 'End-to-end offshore & nearshore software delivery management.' },
+      { name: 'Software Outsourcing', icon: '🌐', slug: 'software-outsourcing', desc: 'End-to-end offshore & dedicated software delivery management.' },
       { name: 'AI Transformation', icon: '🤖', slug: 'ai-transformation', desc: 'Enterprise AI strategy, roadmap, LLM integration & implementation.' },
     ],
   },
