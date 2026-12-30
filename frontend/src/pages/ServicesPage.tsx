@@ -48,7 +48,7 @@ const CATEGORIES = [
     services: [
       { name: 'Cloud Applications', icon: '☁️', slug: 'cloud-applications', desc: 'AWS, Azure, GCP serverless, containerization & Kubernetes clusters.' },
       { name: 'DevOps', icon: '🔄', slug: 'devops', desc: 'Automated CI/CD pipelines, Docker, Terraform & infrastructure-as-code.' },
-      { name: 'Cybersecurity', icon: '🛡️', slug: 'cybersecurity', desc: 'Security audits, penetration testing, ISO/SOC2 compliance & hardening.' },
+      { name: 'Cybersecurity', icon: '🛡️', slug: 'cybersecurity', desc: 'Security audits, penetration testing, OWASP hardening & DPDP readiness.' },
       { name: 'CRM Development', icon: '🤝', slug: 'crm-development', desc: 'Custom sales CRM, lead management & customer portal solutions.' },
       { name: 'ERP Development', icon: '🏭', slug: 'erp-development', desc: 'Integrated HR, Finance, Inventory & Manufacturing ERP platforms.' },
       { name: 'Big Data', icon: '🗄️', slug: 'big-data', desc: 'Hadoop, Spark, Snowflake & enterprise data lake architectures.' },
@@ -79,9 +79,9 @@ const staggerContainer = {
 /* ── Stats ── */
 const STATS = [
   { value: '25+', label: 'Specialized Services' },
-  { value: '100+', label: 'Projects Delivered' },
-  { value: '99.9%', label: 'On-Time SLA' },
-  { value: '24/7', label: 'Dedicated Support' },
+  { value: 'Custom', label: 'End-to-End Delivery' },
+  { value: 'SLA', label: 'Milestone Accountability' },
+  { value: 'Mon–Sat', label: 'Dedicated Support' },
 ];
 
 export default function ServicesPage() {

@@ -49,14 +49,14 @@ const defaultProcess = [
     step: '07', 
     title: 'SLA Support & Continuous Scaling', 
     desc: 'Ongoing maintenance, active telemetry monitoring, and rapid iterative feature enhancements.',
-    details: '24/7 uptime monitoring, security patching, quarterly feature releases, and analytics tracking.'
+    details: 'Continuous uptime monitoring, security patching, iterative feature releases, and analytics tracking.'
   },
 ];
 
 const floatingBadges = [
   { text: '⚡ Enterprise Speed', top: '12%', right: '6%', icon: Zap, delay: 0 },
-  { text: '🔒 SOC2 & GDPR Ready', top: '48%', right: '10%', icon: Lock, delay: 0.6 },
-  { text: '🚀 99.99% Uptime SLA', top: '28%', right: '24%', icon: Activity, delay: 1.2 },
+  { text: '🔒 DPDP & OWASP Security', top: '48%', right: '10%', icon: Lock, delay: 0.6 },
+  { text: '🚀 High-Availability Architecture', top: '28%', right: '24%', icon: Activity, delay: 1.2 },
   { text: '🤖 AI Native Workflows', top: '72%', right: '4%', icon: Cpu, delay: 1.8 },
 ];
 
@@ -80,9 +80,9 @@ export default function ServicePageLayout({ serviceData }: ServiceProps) {
 
   const faqsList = (serviceData as any).faqs || [
     { question: `What is your typical engagement model for ${serviceData.title}?`, answer: `We offer flexible engagement models tailored to your business stage—including dedicated developer squads, end-to-end project outsourcing, and specialized advisory services.` },
-    { question: `How do you guarantee quality, security, and IP ownership?`, answer: `All source code and intellectual property rights are 100% transferred to your organization upon project completion. We adhere to strict ISO/SOC2 security protocols and perform automated QA testing.` },
+    { question: `How do you guarantee quality, security, and IP ownership?`, answer: `All source code and intellectual property rights are transferred to your organization per contract milestones. We follow security-first OWASP & DPDP practices and run automated QA testing.` },
     { question: 'What is the estimated timeline for typical deliverables?', answer: 'Initial discovery and scoping take 1-2 weeks. Prototype delivery occurs within 3-4 weeks, followed by iterative bi-weekly sprint releases.' },
-    { question: 'Do you provide post-launch support and SLA guarantees?', answer: 'Yes! We provide tiered 24/7 SLA support contracts, including proactive bug fixing, server health monitoring, security patches, and scaling management.' },
+    { question: 'Do you provide post-launch support and SLA guarantees?', answer: 'Yes! We provide structured SLA support contracts, including proactive bug fixing, server health monitoring, security patches, and scaling management.' },
     { question: 'Can we scale our dedicated team size during development?', answer: 'Absolutely. You can scale your team up or down with a 2-week notice to adapt to shifting project demands or accelerated launch targets.' }
   ];
 
@@ -487,7 +487,7 @@ export default function ServicePageLayout({ serviceData }: ServiceProps) {
             }}
           >
             {(serviceData.sections || [
-              'Custom Engineering', 'API & Integration', 'Cloud Migration', 'Performance Optimization', 'Security Audits', '24/7 SLA Support'
+              'Custom Engineering', 'API & Integration', 'Cloud Migration', 'Performance Optimization', 'Security Audits', 'Ongoing SLA Support'
             ]).map((title, idx) => (
               <motion.div 
                 key={idx} 

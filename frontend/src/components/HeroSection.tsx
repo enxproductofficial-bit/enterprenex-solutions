@@ -41,7 +41,7 @@ const FLOATING_BADGES = [
     id: 1,
     icon: '⚡',
     title: 'AI-Augmented Engineering',
-    sub: '2x Velocity Boost',
+    sub: 'Modern Accelerated Delivery',
     className: 'hero-badge hero-badge--top-right',
     floatPattern: [0, -12, 0],
     duration: 4.2,
@@ -50,7 +50,7 @@ const FLOATING_BADGES = [
   {
     id: 2,
     icon: '☁️',
-    title: 'Top 1% Cloud Talent',
+    title: 'Dedicated Cloud Talent',
     sub: 'AWS • GCP • Azure',
     className: 'hero-badge hero-badge--mid-right',
     floatPattern: [0, -14, 0],
@@ -61,7 +61,7 @@ const FLOATING_BADGES = [
     id: 3,
     icon: '🛡️',
     title: 'Enterprise Grade',
-    sub: '100% Timezone Aligned',
+    sub: 'Timezone-Aligned Squads',
     className: 'hero-badge hero-badge--bottom-right',
     floatPattern: [0, -10, 0],
     duration: 3.9,
@@ -172,7 +172,7 @@ export default function HeroSection() {
 
             {/* Subtitle reveal */}
             <motion.p className="hero__sub" variants={itemVariants}>
-              Access 4,000+ timezone-aligned, AI-augmented software engineers across 100+ technologies.
+              Access timezone-aligned, AI-augmented software engineers across modern cloud, web, mobile, and enterprise technologies.
             </motion.p>
 
             {/* CTA Group with Staggered Reveal and Responsive Layout */}

@@ -41,7 +41,7 @@ const JOURNEY = [
 const STATS = [
   { numericValue: 25, suffix: '+', label: 'Services & Modules' },
   { numericValue: 20, suffix: '+', label: 'Tech Stacks Mastered' },
-  { isText: true, textValue: '24/7', label: 'Dedicated Support' },
+  { isText: true, textValue: 'Mon–Sat', label: 'Dedicated Support' },
   { numericValue: 100, suffix: '%', label: 'Custom Architecture' },
 ];
 
@@ -318,9 +318,9 @@ export default function AboutPage() {
             </div>
             <div style={{ padding: '1.75rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem', background: 'var(--blue-light, rgba(16,112,200,0.03))' }}>
               {[
-                { title: 'System Velocity', metric: '99.98%', highlight: 'var(--primary, #1070C8)' },
-                { title: 'Security Audit', metric: 'Passed A+', highlight: '#16a34a' },
-                { title: 'Deployment Speed', metric: '4x Faster', highlight: '#0284c7' },
+                { title: 'System Architecture', metric: 'Cloud-Native', highlight: 'var(--primary, #1070C8)' },
+                { title: 'Security Posture', metric: 'Zero-Trust', highlight: '#16a34a' },
+                { title: 'Delivery Cadence', metric: 'Agile Sprints', highlight: '#0284c7' },
               ].map((item, i) => (
                 <div
                   key={i}

@@ -48,17 +48,17 @@ const PLATFORMS: PlatformProject[] = [
       'An institutional financial management and corporate treasury engine engineered for real-time liquidity oversight, multi-entity ledger reconciliation, encrypted transaction routing, and automated fiscal compliance.',
     businessValue: [
       {
-        metric: '99.999%',
+        metric: 'Double-Entry',
         label: 'Ledger Audit Integrity',
         detail: 'Cryptographic double-entry ledger eliminates transaction slippage and ledger mismatch.'
       },
       {
-        metric: '65% Faster',
-        label: 'Reconciliation Velocity',
+        metric: 'Automated',
+        label: 'Reconciliation Pipelines',
         detail: 'Automated multi-bank statement ingestion and algorithmic invoice settlement pipelines.'
       },
       {
-        metric: 'Zero-Risk',
+        metric: 'Audit-Ready',
         label: 'Board Governance',
         detail: 'Real-time cash positioning, automated GST/tax audit readiness, and anomaly telemetry.'
       }
@@ -88,13 +88,13 @@ const PLATFORMS: PlatformProject[] = [
       'A unified workforce operations and governance suite that orchestrates engineering shift telemetry, sprint deliverables, client contracts, and WhatsApp-encrypted executive dispatch across organizations.',
     businessValue: [
       {
-        metric: '100% Unified',
+        metric: 'Unified',
         label: 'Single-Pane Operations',
         detail: 'Consolidates workforce HR, sprint Kanban, client invoicing, and statutory vault in one hub.'
       },
       {
-        metric: '40% Boost',
-        label: 'Deliverable Velocity',
+        metric: 'Real-Time',
+        label: 'Deliverable Tracking',
         detail: 'Milestone-based project management with real-time technical personnel capacity tracking.'
       },
       {
@@ -107,7 +107,7 @@ const PLATFORMS: PlatformProject[] = [
       'Engineering Workforce Shift & Capacity Telemetry',
       'Milestone-Driven Sprint Backlog & Kanban Suite',
       'Multi-Role Governance (Super Admin / PM / Squad)',
-      'Statutory Vault for ISO Compliance & Legal Documents',
+      'Statutory Vault for Compliance & Legal Documents',
       'Automated Encrypted WhatsApp Meeting Dispatch',
       'Integrated Corporate Calendar & Holiday Synchronization'
     ],
@@ -128,12 +128,12 @@ const PLATFORMS: PlatformProject[] = [
       'A next-generation facility and access orchestration platform built for educational institutions, modern reading spaces, and community study centres. Automates student entry, desk allocation, and recurring membership billing.',
     businessValue: [
       {
-        metric: '100% Automated',
+        metric: 'Automated',
         label: 'Desk & Shift Scheduling',
         detail: 'Eliminates front-desk manual logging, desk disputes, and registration bottlenecks.'
       },
       {
-        metric: '3x Revenue',
+        metric: 'Multi-Shift',
         label: 'Facility Monetization',
         detail: 'Flexible multi-shift seat tiers (Morning, Evening, Full-Day, Reserved Private Cabins).'
       },

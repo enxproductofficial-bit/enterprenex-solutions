@@ -58,7 +58,7 @@ export default function CTABanner() {
           <h2 id="cta-h2">Ready to accelerate your roadmap?</h2>
 
           <p>
-            Join 500+ companies that trust us with their most critical engineering initiatives.
+            Partner with an engineering team you can trust for your most critical software initiatives.
             Schedule a no-commitment discovery call today.
           </p>
 
