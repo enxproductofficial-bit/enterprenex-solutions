@@ -87,7 +87,7 @@ export const EmployeeTermsModal: React.FC<EmployeeTermsModalProps> = ({ onClose,
                 Employee Terms & Conditions and Workplace Policies
               </h2>
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>
-                ENTERPRENEX SOLUTIONS PRIVATE LIMITED &bull; CIN: U72200MH2024PTC123456
+                ENTERPRENEX SOLUTIONS PRIVATE LIMITED &bull; CIN: U62011MR2026OPC484011
               </div>
             </div>
           </div>
