@@ -1,5 +1,6 @@
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useAdmin } from '../context/useAdmin';
+import { api } from '../api/client';
 import {
   Plus,
   Search,
@@ -10,6 +11,7 @@ import {
   FileCheck,
   Send,
   Printer,
+  Download,
   Building2,
   Users,
   Receipt,
@@ -35,9 +37,37 @@ const InvoicePreviewDrawer = lazy(() =>
 );
 
 export const FinancePage: React.FC = () => {
-  const { invoices, expenses, clients, projects, employees, addInvoice, updateInvoice, markInvoicePaid, sendPaymentReminder, addExpense, showToast } = useAdmin();
+  const { invoices, expenses, clients, projects, employees, currentUser, addInvoice, updateInvoice, markInvoicePaid, sendPaymentReminder, addExpense, showToast } = useAdmin();
   const [tab, setTab] = useState<'dashboard' | 'invoices' | 'payables' | 'contracts' | 'expenses' | 'payroll' | 'gst'>('dashboard');
   const [selectedPayMonth, setSelectedPayMonth] = useState('October 2026');
+  const [payrollRecords, setPayrollRecords] = useState<any[]>([]);
+  const [payrollLoading, setPayrollLoading] = useState(false);
+
+  const isFinanceAdmin =
+    currentUser?.role === 'Super Admin' ||
+    currentUser?.role === 'Director' ||
+    currentUser?.role === 'Managing Director' ||
+    currentUser?.role === 'CFO' ||
+    currentUser?.role === 'HR Manager' ||
+    currentUser?.role === 'Project Manager';
+
+  const loadPayrollRecords = async () => {
+    try {
+      setPayrollLoading(true);
+      const data = await api.getPayroll();
+      setPayrollRecords(Array.isArray(data?.payroll) ? data.payroll : []);
+    } catch {
+      // Keep graceful empty state if API unreachable
+    } finally {
+      setPayrollLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'payroll') {
+      loadPayrollRecords();
+    }
+  }, [tab]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
@@ -340,17 +370,18 @@ export const FinancePage: React.FC = () => {
     return str.trim() ? `Rupees ${str.trim()} Only` : 'Rupees Zero Only';
   };
 
-  // Statutory Indian Payroll Formula: Basic (50%), HRA (30%), Allowance (20%), PF (12% of Basic), PT (₹200), TDS
+  // Unified Statutory Indian Payroll Formula matching backend calculatePayrollBreakdown:
+  // Basic (50%), HRA (20% = 40% of Basic), Special Allowance (30%), PF (12% of Basic), Tax/PT (Rs 200 or 5% TDS above Rs 50k)
   const calculateSalaryBreakdown = (monthlyGross: number) => {
-    const gross = Number(monthlyGross) || 50000;
+    const gross = Math.max(0, Math.round(Number(monthlyGross) || 50000));
     const basic = Math.round(gross * 0.50);
-    const hra = Math.round(gross * 0.30);
-    const specialAllowance = gross - basic - hra;
+    const hra = Math.round(basic * 0.40);
+    const specialAllowance = Math.max(0, gross - (basic + hra));
     const pf = Math.round(basic * 0.12);
-    const pt = 200;
-    const tds = gross > 75000 ? Math.round(gross * 0.05) : 0;
+    const pt = gross > 50000 ? 0 : (gross > 0 ? 200 : 0);
+    const tds = gross > 50000 ? Math.round(gross * 0.05) : 0;
     const totalDeductions = pf + pt + tds;
-    const netPay = gross - totalDeductions;
+    const netPay = Math.max(0, gross - totalDeductions);
     return { gross, basic, hra, specialAllowance, pf, pt, tds, totalDeductions, netPay };
   };
 
@@ -378,11 +409,12 @@ export const FinancePage: React.FC = () => {
         <head>
           <title>Payslip - ${emp.name} - ${payMonth}</title>
           <style>
-            @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Dancing+Script:wght@700&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap');
             @page { size: A4 portrait; margin: 15mm; }
             body {
-              font-family: 'Plus Jakarta Sans', sans-serif;
-              color: #1e293b;
+              font-family: 'Calibri', 'Carlito', Arial, sans-serif;
+              font-size: 11pt;
+              color: #111111;
               background: #f8fafc;
               margin: 0;
               padding: 20px;
@@ -541,11 +573,11 @@ export const FinancePage: React.FC = () => {
               width: 200px;
             }
             .sig-script {
-              font-family: 'Dancing Script', cursive;
-              font-size: 26px;
-              color: #1e3a8a;
-              margin-bottom: 2px;
-              transform: rotate(-3deg);
+              font-family: 'Calibri', 'Carlito', Arial, sans-serif;
+              font-size: 14pt;
+              font-weight: 700;
+              color: #2468C0;
+              margin-bottom: 4px;
             }
             .sig-line {
               border-top: 1px solid #94a3b8;
@@ -587,8 +619,8 @@ export const FinancePage: React.FC = () => {
                     <img src="${COMPANY_LOGO_BASE64}" alt="Enterprenex Solutions" style="height: 48px; object-fit: contain; margin-bottom: 6px;" />
                     <h1 class="company-name">ENTERPRENEX SOLUTIONS PRIVATE LIMITED</h1>
                     <div class="company-sub">
-                      Corporate Identity: U72900MH2026PTC000000 &bull; ISO 9001:2015 Certified Entity<br/>
-                      Registered Office: Enterprise Technology Corridor, Pune, Maharashtra 411014, India
+                      CIN: U72900PN2026PTC239841 &bull; ISO 9001:2015 Certified Entity<br/>
+                      Registered Office: Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
                     </div>
                   </td>
                   <td style="text-align: right; vertical-align: top;">
@@ -639,13 +671,13 @@ export const FinancePage: React.FC = () => {
                     <td class="amount">₹${pf.toLocaleString('en-IN')}</td>
                   </tr>
                   <tr>
-                    <td>House Rent Allowance (HRA 30%)</td>
+                    <td>House Rent Allowance (HRA 20%)</td>
                     <td class="amount">₹${hra.toLocaleString('en-IN')}</td>
                     <td>Professional Tax (PT)</td>
                     <td class="amount">₹${pt.toLocaleString('en-IN')}</td>
                   </tr>
                   <tr>
-                    <td>Special / City Allowance (20%)</td>
+                    <td>Special / City Allowance (30%)</td>
                     <td class="amount">₹${specialAllowance.toLocaleString('en-IN')}</td>
                     <td>Tax Deducted at Source (TDS)</td>
                     <td class="amount">₹${tds.toLocaleString('en-IN')}</td>
@@ -1878,7 +1910,7 @@ export const FinancePage: React.FC = () => {
                   Enterprenex Workforce Payroll & Statutory Payslips
                 </h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--adm-text-dim)', margin: '2px 0 0 0' }}>
-                  Statutory 50-30-20 CTC structure &bull; Click "Generate Payslip" to download official Enterprenex letterhead slip
+                  Statutory 50-20-30 CTC structure &bull; Official backend payroll batch + Calibri/Carlito payslip PDFs
                 </p>
               </div>
 
@@ -1897,8 +1929,110 @@ export const FinancePage: React.FC = () => {
                     <option value="July 2026">July 2026</option>
                   </select>
                 </div>
+                {isFinanceAdmin && (
+                  <button
+                    className="adm-btn adm-btn-sm adm-btn-primary"
+                    onClick={async () => {
+                      const [mName, yStr] = selectedPayMonth.split(' ');
+                      try {
+                        const res = await api.generatePayrollBatch(mName || 'October', Number(yStr) || 2026);
+                        showToast('Payroll Batch Generated', res.message || `Generated ${res.count} payroll records.`, 'success');
+                        await loadPayrollRecords();
+                      } catch (err: any) {
+                        showToast('Batch Failed', err?.message || 'Unable to generate batch payroll.', 'error');
+                      }
+                    }}
+                  >
+                    <Plus size={14} /> Run Monthly Batch
+                  </button>
+                )}
               </div>
             </div>
+
+            {/* Live Server Payroll Records (Approve / Pay / Download Official PDF) */}
+            {payrollRecords.length > 0 && (
+              <div style={{ marginBottom: '1.5rem' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--adm-text)', marginBottom: '0.5rem' }}>
+                  Recorded Payroll Runs ({payrollRecords.length}) {payrollLoading ? '• Loading...' : ''}
+                </div>
+                <div className="adm-table-container">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Payroll Ref</th>
+                        <th>Employee</th>
+                        <th>Cycle</th>
+                        <th>Net Pay</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {payrollRecords.map(rec => (
+                        <tr key={rec.id}>
+                          <td><code>{rec.payrollNo}</code></td>
+                          <td>{rec.employeeName} <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-dim)' }}>({rec.employeeId})</span></td>
+                          <td>{rec.month} {rec.year}</td>
+                          <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>₹{Number(rec.netSalary || 0).toLocaleString('en-IN')}</td>
+                          <td>
+                            <span className={`adm-badge ${rec.status === 'Paid' ? 'adm-badge-success' : rec.status === 'Approved' ? 'adm-badge-info' : 'adm-badge-warning'}`}>
+                              {rec.status}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'right', display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
+                            {isFinanceAdmin && rec.status === 'Pending Approval' && (
+                              <button
+                                className="adm-btn adm-btn-sm adm-btn-secondary"
+                                onClick={async () => {
+                                  try {
+                                    await api.approvePayroll(rec.id, 'Approved by Finance Desk');
+                                    showToast('Approved', `${rec.payrollNo} approved for payout.`, 'success');
+                                    await loadPayrollRecords();
+                                  } catch (err: any) {
+                                    showToast('Approval Failed', err?.message || 'Error approving payroll', 'error');
+                                  }
+                                }}
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {isFinanceAdmin && rec.status === 'Approved' && (
+                              <button
+                                className="adm-btn adm-btn-sm adm-btn-primary"
+                                onClick={async () => {
+                                  try {
+                                    await api.payPayroll(rec.id, 'NEFT/RTGS');
+                                    showToast('Disbursed', `${rec.payrollNo} marked as Paid.`, 'success');
+                                    await loadPayrollRecords();
+                                  } catch (err: any) {
+                                    showToast('Payment Failed', err?.message || 'Error disbursing payroll', 'error');
+                                  }
+                                }}
+                              >
+                                Mark Paid
+                              </button>
+                            )}
+                            <button
+                              className="adm-btn adm-btn-sm adm-btn-secondary"
+                              onClick={async () => {
+                                try {
+                                  await api.downloadPayslipPdf(rec.id, rec.payrollNo);
+                                } catch (err: any) {
+                                  showToast('Download Failed', err?.message || 'Unable to download official PDF.', 'error');
+                                }
+                              }}
+                              title="Download Official Backend PDF"
+                            >
+                              <Download size={13} /> PDF
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <div className="adm-table-container">
               <table className="adm-table">
@@ -1908,8 +2042,8 @@ export const FinancePage: React.FC = () => {
                     <th>Department & Role</th>
                     <th>Gross Monthly</th>
                     <th>Basic (50%)</th>
-                    <th>HRA (30%)</th>
-                    <th>Allowance (20%)</th>
+                    <th>HRA (20%)</th>
+                    <th>Allowance (30%)</th>
                     <th>PF Deduct (12%)</th>
                     <th>Net Take-Home</th>
                     <th style={{ textAlign: 'center' }}>Official Payslip</th>

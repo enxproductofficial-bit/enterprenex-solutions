@@ -161,6 +161,7 @@ async function runTests() {
     db_1.prisma.taskTimeSession.create = async ({ data }) => {
         const rec = {
             id: `sess-${sessionsDb.length + 1}`,
+            endedAt: null,
             ...data,
             task: {
                 id: tasksDb[0].id,

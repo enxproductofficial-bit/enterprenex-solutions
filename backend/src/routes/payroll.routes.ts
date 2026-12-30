@@ -3,6 +3,7 @@ import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
 import { generatePayslipPdf } from '../services/pdf.service';
 import { emitNotification } from '../services/notification.service';
+import { calculatePayrollBreakdown } from '../utils/payrollCalc';
 
 const router = Router();
 
@@ -49,7 +50,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
 });
 
 // POST /api/v1/payroll/generate-batch (CFO / HR / Director runs monthly payroll calculation)
-router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'Project Manager', 'CFO', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'Director', 'Managing Director', 'Project Manager', 'CFO', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { month = 'May 2026', year = 2026 } = req.body;
 
@@ -60,7 +61,6 @@ router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'P
     const generated = await prisma.$transaction(async (tx) => {
       const records = [];
       for (const emp of employees) {
-        // Check if already generated
         const existing = await tx.payrollRecord.findFirst({
           where: {
             employeeId: emp.employeeId,
@@ -70,22 +70,7 @@ router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'P
         });
 
         if (!existing) {
-          const grossSalary = emp.salaryMonthly || 50000;
-          // Indian Standard Payroll Structure:
-          // Basic: 50% of gross
-          // HRA: 40% of basic
-          // Allowances: remaining
-          // PF (Employee): 12% of basic
-          // Tax (TDS estimate): 5% of gross if > 50,000, else 0
-          const basicSalary = Math.round(grossSalary * 0.5);
-          const hra = Math.round(basicSalary * 0.4);
-          const allowances = Math.round(grossSalary - (basicSalary + hra));
-          const pfEmployee = Math.round(basicSalary * 0.12);
-          const pfEmployer = pfEmployee;
-          const taxDeduction = grossSalary > 50000 ? Math.round(grossSalary * 0.05) : 200;
-          const deductions = 0;
-          const netSalary = Math.round(grossSalary - pfEmployee - taxDeduction - deductions);
-
+          const calc = calculatePayrollBreakdown(emp.salaryMonthly || 50000);
           const recordNo = `PAY-${year}-${month.substring(0, 3).toUpperCase()}-${emp.employeeId.slice(-4)}`;
 
           const record = await tx.payrollRecord.create({
@@ -98,14 +83,14 @@ router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'P
               employeeEmail: emp.email,
               department: emp.department || 'Engineering',
               designation: emp.designation || emp.role || 'Staff Member',
-              basicSalary,
-              hra,
-              allowances,
-              deductions,
-              pfEmployee,
-              pfEmployer,
-              taxDeduction,
-              netSalary,
+              basicSalary: calc.basicSalary,
+              hra: calc.hra,
+              allowances: calc.allowances,
+              deductions: calc.deductions,
+              pfEmployee: calc.pfEmployee,
+              pfEmployer: calc.pfEmployer,
+              taxDeduction: calc.taxDeduction,
+              netSalary: calc.netSalary,
               status: 'Pending Approval'
             }
           });
@@ -135,10 +120,20 @@ router.post('/generate-batch', authenticateToken, requireRole(['Super Admin', 'P
 });
 
 // PATCH /api/v1/payroll/:id/approve (Director / CFO 1-click approval)
-router.patch('/:id/approve', authenticateToken, requireRole(['Super Admin', 'Project Manager', 'CFO']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch('/:id/approve', authenticateToken, requireRole(['Super Admin', 'Director', 'Managing Director', 'Project Manager', 'CFO']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { remarks } = req.body;
+
+    const existing = await prisma.payrollRecord.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Payroll record not found.' });
+      return;
+    }
+    if (existing.status === 'Paid') {
+      res.status(400).json({ error: 'Payroll record has already been paid and locked.' });
+      return;
+    }
 
     const record = await prisma.payrollRecord.update({
       where: { id },
@@ -160,7 +155,7 @@ router.patch('/:id/approve', authenticateToken, requireRole(['Super Admin', 'Pro
 });
 
 // PATCH /api/v1/payroll/:id/pay (Mark as paid - strictly requires prior executive approval)
-router.patch('/:id/pay', authenticateToken, requireRole(['Super Admin', 'CFO']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch('/:id/pay', authenticateToken, requireRole(['Super Admin', 'Director', 'Managing Director', 'CFO']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { paymentMethod = 'NEFT/RTGS', paymentReference } = req.body;

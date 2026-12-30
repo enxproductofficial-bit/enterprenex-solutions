@@ -5,6 +5,7 @@ const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const pdf_service_1 = require("../services/pdf.service");
 const notification_service_1 = require("../services/notification.service");
+const payrollCalc_1 = require("../utils/payrollCalc");
 const router = (0, express_1.Router)();
 // GET /api/v1/payroll (List payroll records with strict role separation)
 router.get('/', auth_1.authenticateToken, async (req, res) => {
@@ -46,7 +47,7 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
     }
 });
 // POST /api/v1/payroll/generate-batch (CFO / HR / Director runs monthly payroll calculation)
-router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'CFO', 'HR Manager']), async (req, res) => {
+router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'Project Manager', 'CFO', 'HR Manager']), async (req, res) => {
     try {
         const { month = 'May 2026', year = 2026 } = req.body;
         const employees = await db_1.prisma.employee.findMany({
@@ -55,7 +56,6 @@ router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)
         const generated = await db_1.prisma.$transaction(async (tx) => {
             const records = [];
             for (const emp of employees) {
-                // Check if already generated
                 const existing = await tx.payrollRecord.findFirst({
                     where: {
                         employeeId: emp.employeeId,
@@ -64,21 +64,7 @@ router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)
                     }
                 });
                 if (!existing) {
-                    const grossSalary = emp.salaryMonthly || 50000;
-                    // Indian Standard Payroll Structure:
-                    // Basic: 50% of gross
-                    // HRA: 40% of basic
-                    // Allowances: remaining
-                    // PF (Employee): 12% of basic
-                    // Tax (TDS estimate): 5% of gross if > 50,000, else 0
-                    const basicSalary = Math.round(grossSalary * 0.5);
-                    const hra = Math.round(basicSalary * 0.4);
-                    const allowances = Math.round(grossSalary - (basicSalary + hra));
-                    const pfEmployee = Math.round(basicSalary * 0.12);
-                    const pfEmployer = pfEmployee;
-                    const taxDeduction = grossSalary > 50000 ? Math.round(grossSalary * 0.05) : 200;
-                    const deductions = 0;
-                    const netSalary = Math.round(grossSalary - pfEmployee - taxDeduction - deductions);
+                    const calc = (0, payrollCalc_1.calculatePayrollBreakdown)(emp.salaryMonthly || 50000);
                     const recordNo = `PAY-${year}-${month.substring(0, 3).toUpperCase()}-${emp.employeeId.slice(-4)}`;
                     const record = await tx.payrollRecord.create({
                         data: {
@@ -90,14 +76,14 @@ router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)
                             employeeEmail: emp.email,
                             department: emp.department || 'Engineering',
                             designation: emp.designation || emp.role || 'Staff Member',
-                            basicSalary,
-                            hra,
-                            allowances,
-                            deductions,
-                            pfEmployee,
-                            pfEmployer,
-                            taxDeduction,
-                            netSalary,
+                            basicSalary: calc.basicSalary,
+                            hra: calc.hra,
+                            allowances: calc.allowances,
+                            deductions: calc.deductions,
+                            pfEmployee: calc.pfEmployee,
+                            pfEmployer: calc.pfEmployer,
+                            taxDeduction: calc.taxDeduction,
+                            netSalary: calc.netSalary,
                             status: 'Pending Approval'
                         }
                     });
@@ -125,10 +111,19 @@ router.post('/generate-batch', auth_1.authenticateToken, (0, auth_1.requireRole)
     }
 });
 // PATCH /api/v1/payroll/:id/approve (Director / CFO 1-click approval)
-router.patch('/:id/approve', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'CFO']), async (req, res) => {
+router.patch('/:id/approve', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'Project Manager', 'CFO']), async (req, res) => {
     try {
         const { id } = req.params;
         const { remarks } = req.body;
+        const existing = await db_1.prisma.payrollRecord.findUnique({ where: { id } });
+        if (!existing) {
+            res.status(404).json({ error: 'Payroll record not found.' });
+            return;
+        }
+        if (existing.status === 'Paid') {
+            res.status(400).json({ error: 'Payroll record has already been paid and locked.' });
+            return;
+        }
         const record = await db_1.prisma.payrollRecord.update({
             where: { id },
             data: {
@@ -148,7 +143,7 @@ router.patch('/:id/approve', auth_1.authenticateToken, (0, auth_1.requireRole)([
     }
 });
 // PATCH /api/v1/payroll/:id/pay (Mark as paid - strictly requires prior executive approval)
-router.patch('/:id/pay', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'CFO']), async (req, res) => {
+router.patch('/:id/pay', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'CFO']), async (req, res) => {
     try {
         const { id } = req.params;
         const { paymentMethod = 'NEFT/RTGS', paymentReference } = req.body;

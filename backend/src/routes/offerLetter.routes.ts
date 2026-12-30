@@ -524,17 +524,6 @@ router.delete('/:id', authenticateToken, async (req: AuthRequest, res: Response)
       return;
     }
 
-    const user = req.user;
-    const isOwner =
-      (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
-      (user?.employeeId && existing.employeeId === user.employeeId) ||
-      (user?.id && existing.employeeId === user.id);
-
-    if (!isDirectorUser(user) && !isOwner) {
-      res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
-      return;
-    }
-
     await prisma.offerLetter.delete({ where: { id: existing.id } });
     res.json({ message: 'Offer letter deleted.' });
   } catch (err: any) {

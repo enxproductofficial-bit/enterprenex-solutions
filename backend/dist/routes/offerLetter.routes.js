@@ -430,14 +430,6 @@ router.delete('/:id', auth_1.authenticateToken, async (req, res) => {
             res.status(404).json({ error: 'Offer letter not found.' });
             return;
         }
-        const user = req.user;
-        const isOwner = (user?.email && existing.employeeEmail?.toLowerCase() === user.email.toLowerCase()) ||
-            (user?.employeeId && existing.employeeId === user.employeeId) ||
-            (user?.id && existing.employeeId === user.id);
-        if (!(0, auth_1.isDirectorUser)(user) && !isOwner) {
-            res.status(403).json({ error: 'Access forbidden: Only the addressed candidate or Managing Director can respond to this offer letter.' });
-            return;
-        }
         await db_1.prisma.offerLetter.delete({ where: { id: existing.id } });
         res.json({ message: 'Offer letter deleted.' });
     }

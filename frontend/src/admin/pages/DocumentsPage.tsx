@@ -559,7 +559,7 @@ export const DocumentsPage: React.FC = () => {
         </div>
         <div class="legal-section">
           <h3>5. GOVERNING LAW & ARBITRATION</h3>
-          <p>This Agreement shall be governed by and construed in accordance with the laws of India. Any disputes arising hereunder shall be subject to the exclusive jurisdiction of the competent courts in Hyderabad & Bengaluru, India.</p>
+          <p>This Agreement shall be governed by and construed in accordance with the laws of India. Any disputes arising hereunder shall be subject to the exclusive jurisdiction of the competent courts in Chhatrapati Sambhajinagar, Maharashtra, India.</p>
         </div>
       `;
     } else if (isNda) {
@@ -630,8 +630,9 @@ export const DocumentsPage: React.FC = () => {
         <head>
           <title>${doc.title} - Enterprenex Solutions Pvt Ltd</title>
           <style>
+            @import url('https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap');
             @page { size: A4; margin: 15mm; }
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; line-height: 1.6; margin: 0; padding: 2.5rem; background: #fff; }
+            body { font-family: 'Calibri', 'Carlito', Arial, sans-serif; color: #111111; line-height: 1.6; margin: 0; padding: 2.2rem; background: #fff; font-size: 11pt; }
             .header-bar { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1070C8; padding-bottom: 1.25rem; margin-bottom: 2rem; }
             .brand-name { font-size: 1.6rem; font-weight: 900; color: #0f172a; margin: 0; letter-spacing: -0.5px; }
             .brand-name span { color: #1070C8; }
@@ -663,8 +664,8 @@ export const DocumentsPage: React.FC = () => {
           <div class="header-bar">
             <div>
               <div class="brand-name">Enterpre<span>nex</span> Solutions Pvt Ltd</div>
-              <div class="brand-sub">CIN: U72900TG2026PTC184920 &bull; GSTIN: 36AAXCE2026M1Z4</div>
-              <div class="brand-sub">Enterprise Web, AI & Cloud Infrastructure Systems &bull; Bengaluru | Hyderabad, India</div>
+              <div class="brand-sub">CIN: U72900PN2026PTC239841 &bull; Registered Office: Chhatrapati Sambhajinagar, MH</div>
+              <div class="brand-sub">Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Maharashtra 431136</div>
             </div>
             <div class="doc-meta">
               <div><strong>Document ID:</strong> ${doc.id}</div>

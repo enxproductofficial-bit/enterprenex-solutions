@@ -137,6 +137,56 @@ interface PdfLineSpec {
   gapAfter?: number;
 }
 
+function renderSinglePagePdf(specs: PdfLineSpec[], footerText: string): Buffer {
+  const cmds: string[] = [];
+  let y = 790;
+  const leftMargin = 52;
+  const pageWidth = 595;
+
+  for (const spec of specs) {
+    const size = spec.size ?? 10.5;
+    const font = spec.bold ? '/F2' : '/F1';
+    const color = spec.colorRgb ?? '0.10 0.12 0.16';
+    if (spec.text) {
+      const approxWidth = spec.text.length * size * 0.48;
+      let x = leftMargin;
+      if (spec.align === 'center') x = Math.max(leftMargin, (pageWidth - approxWidth) / 2);
+      else if (spec.align === 'right') x = Math.max(leftMargin, pageWidth - leftMargin - approxWidth);
+      cmds.push(`BT ${font} ${size} Tf ${color} rg 1 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)} Tm (${escapePdfText(spec.text)}) Tj ET`);
+    }
+    y -= spec.gapAfter ?? 14;
+  }
+
+  cmds.push('0.14 0.41 0.75 RG 1.5 w 52 68 m 543 68 l S');
+  cmds.push('BT /F1 8 Tf 0.28 0.33 0.41 rg 1 0 0 1 135 55 Tm (enterprenexsolutionpvtltd@gmail.com | +91-9226860060) Tj ET');
+  cmds.push('BT /F1 8 Tf 0.28 0.33 0.41 rg 1 0 0 1 85 43 Tm (Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136) Tj ET');
+  cmds.push(`BT /F1 8 Tf 0.45 0.50 0.58 rg 1 0 0 1 52 28 Tm (${escapePdfText(footerText)}) Tj ET`);
+
+  const stream = cmds.join('\n');
+  const objects: string[] = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj',
+    '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+    `6 0 obj << /Length ${Buffer.byteLength(stream, 'utf8')} >> stream\n${stream}\nendstream endobj`
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj + '\n';
+  }
+  const xrefPos = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+  return Buffer.from(pdf, 'utf8');
+}
+
 /**
  * Pure-Node fallback PDF 1.4 builder used when Chromium/Puppeteer is unavailable in constrained cloud containers.
  */
@@ -788,7 +838,39 @@ export interface PayslipPdfData {
 }
 
 export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> => {
-  const browser = await launchPdfBrowser();
+  const buildFallbackPayslipPdf = (rec: PayslipPdfData): Buffer => {
+    const grossEarnings = rec.basicSalary + rec.hra + rec.allowances;
+    const totalDeductions = rec.deductions + rec.pfEmployee + rec.taxDeduction;
+    const specs: PdfLineSpec[] = [
+      { text: 'ENTERPRENEX SOLUTIONS PVT LTD', size: 16, bold: true, align: 'center', colorRgb: '0.06 0.09 0.16', gapAfter: 16 },
+      { text: 'CIN: U72900PN2026PTC239841 | www.enterprenexsolution.com', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
+      { text: `OFFICIAL SALARY PAYSLIP - ${rec.month.toUpperCase()} ${rec.year}`, size: 13, bold: true, align: 'center', gapAfter: 20 },
+      { text: `Pay Slip No: ${rec.payrollNo}    |    Status: ${rec.status}`, size: 10.5, bold: true, gapAfter: 16 },
+      { text: `Employee Name: ${rec.employeeName} (${rec.employeeId})`, size: 10.5, gapAfter: 14 },
+      { text: `Department: ${rec.department}    |    Designation: ${rec.designation}`, size: 10.5, gapAfter: 20 },
+      { text: 'EARNINGS (INR)', size: 12, bold: true, gapAfter: 14 },
+      { text: `Basic Salary: Rs. ${rec.basicSalary.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `House Rent Allowance (HRA): Rs. ${rec.hra.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `Special & Travel Allowances: Rs. ${rec.allowances.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `Gross Earnings: Rs. ${grossEarnings.toLocaleString('en-IN')}`, size: 11, bold: true, gapAfter: 20 },
+      { text: 'DEDUCTIONS (INR)', size: 12, bold: true, gapAfter: 14 },
+      { text: `Provident Fund (PF): Rs. ${rec.pfEmployee.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `Professional Tax / TDS: Rs. ${rec.taxDeduction.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `Other Deductions: Rs. ${rec.deductions.toLocaleString('en-IN')}`, size: 10.5, gapAfter: 13 },
+      { text: `Total Deductions: Rs. ${totalDeductions.toLocaleString('en-IN')}`, size: 11, bold: true, gapAfter: 22 },
+      { text: `TAKE HOME NET SALARY: Rs. ${rec.netSalary.toLocaleString('en-IN')}`, size: 14, bold: true, colorRgb: '0.14 0.41 0.75', gapAfter: 16 },
+      { text: `Payment Reference: ${rec.paymentReference || 'Corporate Direct Bank Transfer'}`, size: 9.5, gapAfter: 16 }
+    ];
+    return renderSinglePagePdf(specs, `Official Salary Voucher Ref: ${rec.payrollNo}`);
+  };
+
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    browser = await launchPdfBrowser();
+  } catch (launchErr: any) {
+    console.warn('[PDF] Puppeteer unavailable for payslip, using pure-Node fallback:', launchErr?.message || launchErr);
+    return buildFallbackPayslipPdf(item);
+  }
 
   try {
     const page = await browser.newPage();
@@ -802,31 +884,31 @@ export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> 
   <meta charset="utf-8">
   <title>Payslip - ${item.payrollNo}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    body { font-family: 'Times New Roman', Times, serif; padding: 25px; color: #1e293b; background: #ffffff; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 20px; }
-    .logo-text { font-size: 20pt; font-weight: 800; color: #0284c7; }
-    .title { font-size: 14pt; font-weight: 700; text-align: right; color: #334155; }
-    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 9pt; }
-    .tables-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; }
-    table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-    th { background: #0f172a; color: white; padding: 8px; text-align: left; }
-    td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
-    .amount { text-align: right; font-weight: 600; }
-    .net-card { background: #0284c7; color: white; border-radius: 8px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11pt; margin-bottom: 30px; }
-    .net-amount { font-size: 18pt; font-weight: 800; }
-    .footer { text-align: center; font-size: 8pt; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 15px; }
+    @import url('https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap');
+    body { font-family: 'Calibri', 'Carlito', Arial, sans-serif; padding: 28px; color: #111111; background: #ffffff; font-size: 11pt; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2468C0; padding-bottom: 15px; margin-bottom: 20px; }
+    .logo-text { font-size: 16pt; font-weight: 700; color: #111111; }
+    .title { font-size: 15pt; font-weight: 700; text-align: right; color: #2468C0; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px; border-radius: 8px; margin-bottom: 20px; font-size: 10.5pt; }
+    .tables-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+    table { width: 100%; border-collapse: collapse; font-size: 10.5pt; font-variant-numeric: tabular-nums; }
+    th { background: #111111; color: #ffffff; padding: 8px 10px; text-align: left; font-size: 10.5pt; }
+    td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    .amount { text-align: right; font-weight: 700; }
+    .net-card { background: #2468C0; color: #ffffff; border-radius: 8px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11pt; margin-bottom: 26px; }
+    .net-amount { font-size: 16pt; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .footer { text-align: center; font-size: 9pt; color: #475569; border-top: 1px solid #cbd5e1; padding-top: 12px; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <div class="logo-text">ENTERPRENEX</div>
-      <div style="font-size: 8pt; color: #64748b;">Enterprise Workforce Management Solutions Pvt Ltd</div>
+      <div class="logo-text">ENTERPRENEX SOLUTIONS PVT LTD</div>
+      <div style="font-size: 9pt; color: #475569;">CIN: U72900PN2026PTC239841 &bull; Chhatrapati Sambhajinagar, MH</div>
     </div>
     <div>
       <div class="title">SALARY PAYSLIP</div>
-      <div style="font-size: 9pt; color: #64748b; text-align: right;">${item.month} ${item.year}</div>
+      <div style="font-size: 10pt; color: #475569; text-align: right;">${item.month} ${item.year}</div>
     </div>
   </div>
 
@@ -842,24 +924,24 @@ export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> 
   <div class="tables-wrap">
     <div>
       <table>
-        <thead><tr><th>EARNINGS</th><th class="amount">AMOUNT (INR)</th></tr></thead>
+        <thead><tr><th>EARNINGS</th><th class="amount">AMOUNT (&#8377;)</th></tr></thead>
         <tbody>
-          <tr><td>Basic Salary</td><td class="amount">₹${item.basicSalary.toLocaleString()}</td></tr>
-          <tr><td>House Rent Allowance (HRA)</td><td class="amount">₹${item.hra.toLocaleString()}</td></tr>
-          <tr><td>Special & Travel Allowances</td><td class="amount">₹${item.allowances.toLocaleString()}</td></tr>
-          <tr style="background:#f1f5f9; font-weight: 700;"><td>Gross Earnings</td><td class="amount">₹${grossEarnings.toLocaleString()}</td></tr>
+          <tr><td>Basic Salary</td><td class="amount">&#8377;${item.basicSalary.toLocaleString('en-IN')}</td></tr>
+          <tr><td>House Rent Allowance (HRA)</td><td class="amount">&#8377;${item.hra.toLocaleString('en-IN')}</td></tr>
+          <tr><td>Special &amp; Travel Allowances</td><td class="amount">&#8377;${item.allowances.toLocaleString('en-IN')}</td></tr>
+          <tr style="background:#f2f2f2; font-weight: 700;"><td>Gross Earnings</td><td class="amount">&#8377;${grossEarnings.toLocaleString('en-IN')}</td></tr>
         </tbody>
       </table>
     </div>
 
     <div>
       <table>
-        <thead><tr><th>DEDUCTIONS</th><th class="amount">AMOUNT (INR)</th></tr></thead>
+        <thead><tr><th>DEDUCTIONS</th><th class="amount">AMOUNT (&#8377;)</th></tr></thead>
         <tbody>
-          <tr><td>Provident Fund (PF)</td><td class="amount">₹${item.pfEmployee.toLocaleString()}</td></tr>
-          <tr><td>Professional Tax / TDS</td><td class="amount">₹${item.taxDeduction.toLocaleString()}</td></tr>
-          <tr><td>Other Deductions</td><td class="amount">₹${item.deductions.toLocaleString()}</td></tr>
-          <tr style="background:#f1f5f9; font-weight: 700;"><td>Total Deductions</td><td class="amount">₹${totalDeductions.toLocaleString()}</td></tr>
+          <tr><td>Provident Fund (PF)</td><td class="amount">&#8377;${item.pfEmployee.toLocaleString('en-IN')}</td></tr>
+          <tr><td>Professional Tax / TDS</td><td class="amount">&#8377;${item.taxDeduction.toLocaleString('en-IN')}</td></tr>
+          <tr><td>Other Deductions</td><td class="amount">&#8377;${item.deductions.toLocaleString('en-IN')}</td></tr>
+          <tr style="background:#f2f2f2; font-weight: 700;"><td>Total Deductions</td><td class="amount">&#8377;${totalDeductions.toLocaleString('en-IN')}</td></tr>
         </tbody>
       </table>
     </div>
@@ -867,10 +949,10 @@ export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> 
 
   <div class="net-card">
     <div>
-      <div style="text-transform: uppercase; letter-spacing: 0.05em; font-size: 9pt;">Take Home Net Salary</div>
-      <div style="font-size: 8pt; opacity: 0.9;">Credited via ${item.paymentReference || 'Corporate Direct Bank Transfer'}</div>
+      <div style="text-transform: uppercase; letter-spacing: 0.04em; font-size: 9.5pt; font-weight: 700;">Take Home Net Salary</div>
+      <div style="font-size: 9pt; opacity: 0.95;">Credited via ${item.paymentReference || 'Corporate Direct Bank Transfer'}</div>
     </div>
-    <div class="net-amount">₹${item.netSalary.toLocaleString()}</div>
+    <div class="net-amount">&#8377;${item.netSalary.toLocaleString('en-IN')}</div>
   </div>
 
   <div class="footer">
@@ -883,8 +965,11 @@ export const generatePayslipPdf = async (item: PayslipPdfData): Promise<Buffer> 
     await page.setContent(html, { waitUntil: 'domcontentloaded' });
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     return Buffer.from(pdfBuffer);
+  } catch (renderErr: any) {
+    console.warn('[PDF] Payslip Puppeteer render failed, using pure-Node fallback:', renderErr?.message || renderErr);
+    return buildFallbackPayslipPdf(item);
   } finally {
-    await browser.close().catch(() => {});
+    if (browser) await browser.close().catch(() => {});
   }
 };
 
@@ -898,7 +983,38 @@ export interface RelievingPdfData {
 }
 
 export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promise<Buffer> => {
-  const browser = await launchPdfBrowser();
+  const buildFallbackRelievingPdf = (rec: RelievingPdfData): Buffer => {
+    const specs: PdfLineSpec[] = [
+      { text: 'ENTERPRENEX SOLUTIONS PVT LTD', size: 16, bold: true, align: 'center', colorRgb: '0.06 0.09 0.16', gapAfter: 16 },
+      { text: 'CIN: U72900PN2026PTC239841 | www.enterprenexsolution.com', size: 9, align: 'center', colorRgb: '0.28 0.33 0.41', gapAfter: 20 },
+      { text: 'RELIEVING & EXPERIENCE CERTIFICATE', size: 14, bold: true, align: 'center', gapAfter: 14 },
+      { text: 'TO WHOMSOEVER IT MAY CONCERN', size: 12, bold: true, align: 'center', gapAfter: 22 },
+      ...wrapTextLines(
+        `This is to certify that ${rec.employeeName} (Employee ID: ${rec.employeeId}) was employed with Enterprenex Solutions Pvt Ltd in the ${rec.department} department holding the designation of ${rec.designation}.`,
+        88
+      ).map((l) => ({ text: l, size: 11, gapAfter: 15 })),
+      ...wrapTextLines(
+        `Consequent to the resignation tendered on ${rec.resignationDate}, ${rec.employeeName} has been formally relieved from services and responsibilities effective close of business on ${rec.actualLastWorkingDay}.`,
+        88
+      ).map((l) => ({ text: l, size: 11, gapAfter: 15 })),
+      ...wrapTextLines(
+        `All company assets, access credentials, and handover documentation have been duly cleared across Engineering, Finance, and Human Resources.`,
+        88
+      ).map((l) => ({ text: l, size: 11, gapAfter: 26 })),
+      { text: 'For Enterprenex Solutions Pvt Ltd,', size: 11, bold: true, gapAfter: 18 },
+      { text: 'Executive Director & Authorized Signatory', size: 11, bold: true, gapAfter: 14 },
+      { text: 'Head of Human Capital, Enterprenex Solutions Pvt Ltd', size: 10, gapAfter: 14 }
+    ];
+    return renderSinglePagePdf(specs, `Official Record Ref: ENX-REL-${rec.employeeId}`);
+  };
+
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    browser = await launchPdfBrowser();
+  } catch (launchErr: any) {
+    console.warn('[PDF] Puppeteer unavailable for relieving letter, using pure-Node fallback:', launchErr?.message || launchErr);
+    return buildFallbackRelievingPdf(item);
+  }
 
   try {
     const page = await browser.newPage();
@@ -907,26 +1023,26 @@ export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promis
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Relieving & Experience Certificate - ${item.employeeName}</title>
+  <title>Relieving &amp; Experience Certificate - ${item.employeeName}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-    body { font-family: 'Times New Roman', Times, serif; padding: 40px; color: #1e293b; line-height: 1.7; font-size: 10.5pt; }
-    .header { border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 30px; display: flex; justify-content: space-between; }
-    .logo-text { font-size: 20pt; font-weight: 800; color: #0284c7; }
-    .doc-title { text-align: center; font-size: 14pt; font-weight: 800; margin-bottom: 25px; text-decoration: underline; }
-    p { margin-bottom: 18px; }
-    .signature { margin-top: 60px; }
-    .footer { margin-top: 50px; border-top: 1px solid #e2e8f0; padding-top: 10px; font-size: 8pt; color: #64748b; text-align: center; }
+    @import url('https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap');
+    body { font-family: 'Calibri', 'Carlito', Arial, sans-serif; padding: 40px; color: #111111; line-height: 1.65; font-size: 11pt; }
+    .header { border-bottom: 2px solid #2468C0; padding-bottom: 14px; margin-bottom: 28px; display: flex; justify-content: space-between; }
+    .logo-text { font-size: 16pt; font-weight: 700; color: #2468C0; }
+    .doc-title { text-align: center; font-size: 14pt; font-weight: 700; margin-bottom: 24px; text-decoration: underline; }
+    p { margin-bottom: 16px; }
+    .signature { margin-top: 52px; }
+    .footer { margin-top: 44px; border-top: 1px solid #cbd5e1; padding-top: 10px; font-size: 9pt; color: #475569; text-align: center; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <div class="logo-text">ENTERPRENEX</div>
-      <div style="font-size: 8pt; color: #64748b;">Enterprenex Solutions Pvt Ltd</div>
+      <div class="logo-text">ENTERPRENEX SOLUTIONS PVT LTD</div>
+      <div style="font-size: 9pt; color: #475569;">CIN: U72900PN2026PTC239841 &bull; Chhatrapati Sambhajinagar, MH</div>
     </div>
-    <div style="text-align: right; font-size: 9pt; color: #64748b;">
-      Date: ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+    <div style="text-align: right; font-size: 9.5pt; color: #475569;">
+      Date: ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}
     </div>
   </div>
 
@@ -941,14 +1057,14 @@ export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promis
   <p>We take this opportunity to thank ${item.employeeName} for the valuable contributions made towards the organization and wish continued success and excellence in all future professional endeavors.</p>
 
   <div class="signature">
-    <div style="font-weight: 700; color: #0f172a;">For Enterprenex Solutions Pvt Ltd,</div>
-    <div style="margin: 25px 0 5px 0; font-family: cursive; font-size: 16pt; color: #0369a1;">Executive Director</div>
-    <div style="font-weight: 700;">Authorized Signatory & Head of Human Capital</div>
-    <div style="font-size: 8.5pt; color: #64748b;">Corporate Office &bull; Enterprenex Solutions</div>
+    <div style="font-weight: 700; color: #111111;">For Enterprenex Solutions Pvt Ltd,</div>
+    <div style="margin: 26px 0 6px 0; font-size: 12pt; font-weight: 700; color: #2468C0;">Executive Director</div>
+    <div style="font-weight: 700;">Authorized Signatory &amp; Head of Human Capital</div>
+    <div style="font-size: 9pt; color: #475569;">Corporate Office &bull; Enterprenex Solutions Pvt Ltd</div>
   </div>
 
   <div class="footer">
-    Official Record • Verification Ref: ENX-REL-${item.employeeId}-${Date.now().toString().slice(-4)} • Valid without physical stamp.
+    Official Record &bull; Verification Ref: ENX-REL-${item.employeeId}-${Date.now().toString().slice(-4)} &bull; Valid without physical stamp.
   </div>
 </body>
 </html>
@@ -957,7 +1073,10 @@ export const generateRelievingLetterPdf = async (item: RelievingPdfData): Promis
     await page.setContent(html, { waitUntil: 'domcontentloaded' });
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     return Buffer.from(pdfBuffer);
+  } catch (renderErr: any) {
+    console.warn('[PDF] Relieving letter Puppeteer render failed, using pure-Node fallback:', renderErr?.message || renderErr);
+    return buildFallbackRelievingPdf(item);
   } finally {
-    await browser.close().catch(() => {});
+    if (browser) await browser.close().catch(() => {});
   }
 };
