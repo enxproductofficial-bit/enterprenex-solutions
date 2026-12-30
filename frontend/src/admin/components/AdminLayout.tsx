@@ -209,10 +209,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Close mobile sidebar on route change
+  // Close navigation drawer on route change or Escape key
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   // Safe array references to prevent any undefined crashes
   const safeTickets = tickets || [];
@@ -424,6 +433,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               </div>
             )}
           </NavLink>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close Navigation Drawer"
+            title="Close Menu"
+            style={{
+              background: 'transparent',
+              border: '1px solid #E5E7EB',
+              borderRadius: '8px',
+              width: '32px',
+              height: '32px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: '#374151'
+            }}
+          >
+            <X size={16} />
+          </button>
         </div>
 
         {/* Navigation Items */}
@@ -522,15 +551,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         <header className="adm-topbar ewms-topbar">
           <div className="adm-topbar-left">
             <button
+              type="button"
               className="adm-toggle-btn"
               onClick={() => {
-                if (window.innerWidth <= 768) {
-                  setMobileOpen(prev => !prev);
-                } else {
-                  setCollapsed(prev => !prev);
-                }
+                setCollapsed(false);
+                setMobileOpen(prev => !prev);
               }}
-              title="Toggle Navigation"
+              aria-expanded={mobileOpen}
+              title="Open Navigation Menu"
               aria-label="Toggle Navigation"
             >
               <Menu size={18} />

@@ -1935,10 +1935,44 @@
    PHASE 5: CORPORATE PORTAL SHELL, TYPOGRAPHY & LIGHT THEME (.ewms-app)
    ========================================================================== */
 
-@media (min-width: 769px) {
-  .ewms-app .adm-sidebar {
-    display: none;
-  }
+.ewms-app .adm-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 10000;
+}
+
+.ewms-app .adm-sidebar {
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 300px !important;
+  transform: translateX(-100%);
+  z-index: 10001 !important;
+  background: #FFFFFF !important;
+  border-right: 1px solid #E5E7EB !important;
+  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.28);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.ewms-app .adm-sidebar.mobile-open {
+  transform: translateX(0) !important;
+}
+
+.ewms-app .adm-sidebar .adm-sidebar-resizer {
+  display: none;
+}
+
+.ewms-app .adm-sidebar .adm-nav-link.active {
+  background: #2468C0 !important;
+  color: #FFFFFF !important;
+}
+
+.ewms-app .adm-sidebar .adm-brand-title {
+  color: #111111 !important;
 }
 
 .ewms-app .adm-main-wrapper {
