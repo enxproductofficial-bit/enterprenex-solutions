@@ -63,6 +63,14 @@ import {
 import { api, getBackendBaseUrl } from '../api/client';
 import { getIstDateString, getIstTimeString, getIstHourMinute } from '../utils/istTime';
 
+const getValidAuthToken = (): string | null => {
+  const token = localStorage.getItem('ewms_auth_token') || localStorage.getItem('ewms_token');
+  if (!token || token === 'undefined' || token === 'null' || token.trim() === '') {
+    return null;
+  }
+  return token;
+};
+
 const INITIAL_IP_SETTINGS: IpSecuritySettings = {
   enforceIpRestriction: false,
   allowedIps: [
@@ -124,19 +132,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => window.removeEventListener('ewms_emails_updated', handleEmailsUpdated);
   }, []);
 
-  // Periodic live notification polling (every 25 seconds)
+  const currentUserId = currentUser?.id;
+
+  // Periodic live notification polling (every 25 seconds) when authenticated
   useEffect(() => {
+    if (!currentUserId || !getValidAuthToken()) return;
     const timer = setInterval(() => {
       refreshNotifications();
     }, 25000);
     return () => clearInterval(timer);
-  }, []);
+  }, [currentUserId]);
 
 
 
   // ── Real-Time Socket.IO Notification Stream ──
   useEffect(() => {
-    const token = localStorage.getItem('ewms_auth_token') || localStorage.getItem('ewms_token');
+    const token = getValidAuthToken();
     if (!currentUser || !token) return;
 
     let socket: any = null;
@@ -188,9 +199,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return item;
   };
 
-  // Sync live EWMS data from backend API server (Port 5000)
+  // Sync live EWMS data from backend API server (Port 5000) only when authenticated
   useEffect(() => {
     const syncFromBackend = async () => {
+      if (!isLoaded || !currentUserId || !getValidAuthToken()) return;
       try {
         const isOnline = await api.checkBackendHealth();
         if (!isOnline) return;
@@ -385,7 +397,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (auditRes.status === 'fulfilled' && Array.isArray(auditRes.value?.logs)) {
           const mappedLogs: AuditLog[] = auditRes.value.logs.map((l: any) => ({
             id: l.id,
-            userId: l.userId || currentUser?.id || 'system',
+            userId: l.userId || currentUserId || 'system',
             userName: l.actor || 'System',
             userRole: l.userRole || 'Super Admin',
             action: l.action,
@@ -411,7 +423,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     syncFromBackend();
-  }, [currentUser?.id]);
+  }, [isLoaded, currentUserId]);
 
   useEffect(() => {
     try {
@@ -2194,6 +2206,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // ── Notification Operations ──
   const refreshNotifications = async () => {
+    if (!getValidAuthToken()) return;
     try {
       const res = await api.getNotifications();
       if (res && Array.isArray(res.notifications)) {
