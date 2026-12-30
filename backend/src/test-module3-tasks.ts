@@ -100,6 +100,7 @@ async function runTests() {
     }
   ];
 
+  const commentRows: any[] = [];
   (prisma.user as any).findUnique = async ({ where }: any) => {
     const all = [directorUser, emp1User, emp2User];
     return all.find(u => u.id === where.id || u.email === where.email) || null;
@@ -108,7 +109,17 @@ async function runTests() {
   (prisma.employee as any).findFirst = async () => ({ status: 'Active', approvalStatus: 'Approved', department: 'Engineering' });
   (prisma.ewmsNotification as any).create = async ({ data }: any) => ({ id: 'notif-1', ...data });
   (prisma.auditLog as any).create = async () => ({ id: 'log-1' });
-  (prisma.taskComment as any).create = async ({ data }: any) => ({ id: 'cmt-1', ...data });
+  (prisma.taskComment as any).create = async ({ data }: any) => {
+    const c = { id: `cmt-${commentRows.length + 1}`, createdAt: new Date(), ...data };
+    commentRows.push(c);
+    return c;
+  };
+  (prisma.taskComment as any).findMany = async ({ where }: any) => {
+    if (Array.isArray(where?.taskId?.in)) {
+      return commentRows.filter(c => where.taskId.in.includes(c.taskId));
+    }
+    return commentRows;
+  };
 
   (prisma.task as any).findMany = async ({ where }: any) => {
     if (!where || !where.OR) return taskRows;
@@ -229,6 +240,12 @@ async function runTests() {
       });
       assert.equal(approveRes.status, 200);
       assert.equal(((await approveRes.json()) as any).task.status, 'Completed');
+
+      // Verify persisted comments hydrate on GET /tasks
+      const afterFetch = await fetch(baseUrl, { headers: { Authorization: `Bearer ${emp1Token}` } });
+      assert.equal(afterFetch.status, 200);
+      const afterData: any = await afterFetch.json();
+      assert.ok(afterData.tasks[0].comments.length >= 1);
     });
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));

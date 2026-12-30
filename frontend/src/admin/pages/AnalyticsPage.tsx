@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../context/useAdmin';
+import { api } from '../api/client';
 import {
   TrendingUp,
   Download,
@@ -22,14 +23,29 @@ import { useVisitorTelemetry } from '../../utils/visitorTracker';
 export const AnalyticsPage: React.FC = () => {
   const { leads, invoices, expenses, clients, employees, projects, showToast } = useAdmin();
   const [timeframe, setTimeframe] = useState<'30D' | '90D' | '1Y'>('1Y');
+  const [execTotals, setExecTotals] = useState<any>(null);
+  const [workforceSummary, setWorkforceSummary] = useState<any>(null);
 
-  // Real Dynamic Calculations from Database Store (including partial invoice payments)
-  const totalPaidRevenue = invoices.reduce(
+  useEffect(() => {
+    Promise.allSettled([api.getExecutiveDashboard(), api.getWorkforceSummaryReport()]).then(([eRes, wRes]) => {
+      if (eRes.status === 'fulfilled' && eRes.value?.summary) setExecTotals(eRes.value.summary);
+      if (wRes.status === 'fulfilled' && wRes.value?.summary) setWorkforceSummary(wRes.value.summary);
+    });
+  }, []);
+
+  // Real Dynamic Calculations backed by PostgreSQL /dashboard/executive & /reports/workforce-summary
+  const localPaidRevenue = invoices.reduce(
     (sum, i) => sum + (typeof i.paidAmount === 'number' ? i.paidAmount : (i.status === 'Paid' ? i.totalAmount : 0)),
     0
   );
+  const totalPaidRevenue = typeof workforceSummary?.collectedRevenue === 'number'
+    ? workforceSummary.collectedRevenue
+    : (typeof execTotals?.collectedRevenue === 'number' ? execTotals.collectedRevenue : localPaidRevenue);
 
-  const totalOperatingExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const localOperatingExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalOperatingExpenses = typeof execTotals?.totalExpensesAmount === 'number'
+    ? execTotals.totalExpensesAmount
+    : localOperatingExpenses;
 
   const totalGstPaid = invoices.reduce((sum, i) => {
     const paid = typeof i.paidAmount === 'number' ? i.paidAmount : (i.status === 'Paid' ? i.totalAmount : 0);

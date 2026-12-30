@@ -222,32 +222,34 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const assignedTasksCount = safeTasks.filter(t => t && t.status !== 'Completed' && t.status !== 'Cancelled' && (t.assignedTo === currentUser?.name || t.assignedTo === currentUser?.employeeId)).length;
   const actionableTasksCount = safeTasks.filter(t => t && (t.status === 'In Review' || (t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'Completed' && t.status !== 'Cancelled'))).length;
 
-  // Determine current user role with alias mapping
-  const userRole = (currentUser?.role || 'Super Admin') as string;
-  const userEmail = (currentUser?.email || '').toLowerCase();
+  // Determine current user role strictly via canonical RBAC roles (never email substrings)
+  const userRole = (currentUser?.role || 'Team Member').trim();
 
   const isDirector =
     userRole === 'Super Admin' ||
+    userRole === 'Director' ||
     userRole === 'Director / CEO' ||
-    userRole.includes('Director') ||
-    userRole.includes('CMD') ||
-    userEmail.includes('director');
+    userRole === 'Managing Director' ||
+    userRole === 'CEO' ||
+    userRole === 'CMD';
+
+  const isFinance =
+    !isDirector &&
+    (userRole === 'CFO' || userRole === 'Finance Officer');
 
   const isManagerOrHr =
     !isDirector && (
       userRole === 'Project Manager' ||
       userRole === 'Manager' ||
-      userRole.includes('Manager') ||
+      userRole === 'Team Lead' ||
       userRole === 'HR Manager' ||
       userRole === 'HR' ||
-      userRole.includes('HR') ||
+      userRole === 'Human Resources' ||
       userRole === 'Sales Lead' ||
-      userRole === 'Finance Officer' ||
-      currentUser?.department === 'Human Resources' ||
-      userEmail.includes('manager') ||
-      userEmail.includes('hr')
+      isFinance
     );
 
+  const canAccessFinance = isDirector || isFinance || userRole === 'HR Manager' || userRole === 'Project Manager';
   const isEmployee = !isDirector && !isManagerOrHr;
 
   const currentEmpRecord = employees?.find(e => 
@@ -313,6 +315,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         { to: '/admin/emails', label: 'Overall Emails & Communications', icon: Mail, badge: (unreadEmailsCount && unreadEmailsCount > 0) ? `${unreadEmailsCount}` : undefined },
 
         { section: t('sec.commercial', 'Commercial Governance') },
+        ...(canAccessFinance ? [{ to: '/admin/finance', label: 'Finance, GST & Payroll', icon: CreditCard, badge: pendingInvoicesCount > 0 ? `${pendingInvoicesCount} Due` : undefined }] : []),
         { to: '/admin/crm', label: t('nav.crm', 'Enterprise CRM & Sales Pipeline'), icon: Target, badge: newLeadsCount > 0 ? `${newLeadsCount} New` : undefined },
 
         { section: t('sec.humanCapital', 'Human Capital & Delivery') },

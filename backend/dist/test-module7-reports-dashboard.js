@@ -11,6 +11,7 @@ const dashboard_routes_1 = __importDefault(require("./routes/dashboard.routes"))
 const report_routes_1 = __importDefault(require("./routes/report.routes"));
 const audit_routes_1 = __importDefault(require("./routes/audit.routes"));
 const kpi_routes_1 = __importDefault(require("./routes/kpi.routes"));
+const asset_routes_1 = __importDefault(require("./routes/asset.routes"));
 const auth_1 = require("./middleware/auth");
 const istTime_1 = require("./utils/istTime");
 const app = (0, express_1.default)();
@@ -19,6 +20,7 @@ app.use('/api/v1/dashboard', dashboard_routes_1.default);
 app.use('/api/v1/reports', report_routes_1.default);
 app.use('/api/v1/audit-logs', audit_routes_1.default);
 app.use('/api/v1/kpi', kpi_routes_1.default);
+app.use('/api/v1/assets', asset_routes_1.default);
 async function runTests() {
     let passed = 0;
     const runCase = async (name, fn) => {
@@ -151,7 +153,15 @@ async function runTests() {
     db_1.prisma.expense.findMany = async () => expensesDb;
     db_1.prisma.invoice.findMany = async () => invoicesDb;
     db_1.prisma.taskTimeSession.findMany = async () => [{ verifiedActiveMinutes: 150 }];
+    const assetsTicketsDb = [];
     db_1.prisma.supportTicket.count = async () => 2;
+    db_1.prisma.supportTicket.create = async ({ data }) => {
+        const row = { id: `tkt-${assetsTicketsDb.length + 1}`, createdAt: new Date(), ...data };
+        assetsTicketsDb.push(row);
+        return row;
+    };
+    db_1.prisma.ewmsNotification.create = async ({ data }) => ({ id: 'notif-1', ...data });
+    db_1.prisma.auditLog.create = async () => ({ id: 'log-1' });
     db_1.prisma.companyAnnouncement.findMany = async () => [];
     db_1.prisma.scheduledMeeting.findMany = async () => [];
     db_1.prisma.asset.findMany = async () => [];
@@ -240,6 +250,15 @@ async function runTests() {
                 body: JSON.stringify({ title: 'Q4 Zero Bugs', keyResults: [{ id: 'kr-1', progressPercent: 60 }] })
             });
             strict_1.default.equal(rOkr.status, 201);
+            const rAssetReq = await fetch(`${baseUrl}/api/v1/assets/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenEmp}` },
+                body: JSON.stringify({ category: 'Monitor', reason: 'Dual display for PR review', urgency: 'High' })
+            });
+            strict_1.default.equal(rAssetReq.status, 201);
+            const assetReqData = await rAssetReq.json();
+            strict_1.default.equal(assetReqData.ticket.category, 'IT Hardware Request');
+            strict_1.default.equal(assetsTicketsDb.length, 1);
         });
         console.log(`\nALL ${passed}/3 MODULE 7 & PHASE 4 TESTS PASSED`);
     }

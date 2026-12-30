@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
 import { emitNotification } from '../services/notification.service';
+import { logAuditSecurityEntry } from '../services/security.service';
 
 const router = Router();
 
@@ -137,24 +138,51 @@ router.patch('/:id/return', authenticateToken, requireRole(['Super Admin', 'Proj
   }
 });
 
-// POST /api/v1/assets/request (Employee requests hardware/equipment)
+// POST /api/v1/assets/request (Employee requests hardware/equipment - persisted as SupportTicket + AuditLog)
 router.post('/request', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { category, reason, urgency = 'Medium' } = req.body;
+    if (!category || !reason) {
+      res.status(400).json({ error: 'Asset category and justification reason are required.' });
+      return;
+    }
+
     const employeeName = req.user?.name || 'Staff Member';
     const employeeId = req.user?.employeeId || req.user?.id || 'EMP-TEMP';
+    const employeeEmail = req.user?.email || 'staff@enterprenexsolution.com';
+    const ticketNumber = `AST-REQ-${Date.now().toString().slice(-6)}`;
 
-    // Broadcast asset request notification to HR / IT
+    const ticket = await prisma.supportTicket.create({
+      data: {
+        ticketNumber,
+        title: `Asset Request: ${String(category).trim()}`,
+        description: String(reason).trim(),
+        category: 'IT Hardware Request',
+        priority: String(urgency || 'Medium'),
+        status: 'Open',
+        requestedBy: `${employeeName} (${employeeId})`,
+        requestedByEmail: employeeEmail
+      }
+    });
+
+    await logAuditSecurityEntry({
+      action: 'ASSET_REQUEST_SUBMITTED',
+      category: 'IT Asset Management',
+      details: `${employeeName} requested ${category} (${urgency}): ${reason}`,
+      actor: employeeName
+    });
+
     await emitNotification({
       type: 'ASSET_REQUESTED',
       title: `Asset Request: ${category}`,
       message: `${employeeName} (${employeeId}) requested ${category} (${urgency} priority): ${reason}`,
       recipientRole: 'Super Admin',
-      actionUrl: '/team'
+      actionUrl: '/admin/support'
     });
 
     res.status(201).json({
-      message: `Asset request for ${category} submitted to IT & HR management.`
+      message: `Asset request ${ticketNumber} for ${category} logged and routed to IT & HR management.`,
+      ticket
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

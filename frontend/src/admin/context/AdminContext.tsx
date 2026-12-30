@@ -215,7 +215,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           api.getAuditLogs()
         ]);
 
-        if (tRes.status === 'fulfilled' && tRes.value.tasks?.length > 0) {
+        if (tRes.status === 'fulfilled' && Array.isArray(tRes.value?.tasks)) {
           setTasks(tRes.value.tasks);
         }
         if (eRes.status === 'fulfilled') {
@@ -223,25 +223,25 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const validEmployees = rawEmps.filter((e: any) => !isExcludedWorkforceRecord(e));
           setEmployees(validEmployees.map((e: any, idx: number) => sanitizeEmployeeRecord(e, idx)));
         }
-        if (aRes.status === 'fulfilled' && aRes.value.attendance?.length > 0) {
+        if (aRes.status === 'fulfilled' && Array.isArray(aRes.value?.attendance)) {
           setAttendance(aRes.value.attendance);
         }
-        if (kRes.status === 'fulfilled' && kRes.value.kpis?.length > 0) {
+        if (kRes.status === 'fulfilled' && Array.isArray(kRes.value?.kpis)) {
           setKpis(kRes.value.kpis);
         }
-        if (oRes.status === 'fulfilled' && oRes.value.okrs?.length > 0) {
+        if (oRes.status === 'fulfilled' && Array.isArray(oRes.value?.okrs)) {
           setOkrs(oRes.value.okrs);
         }
-        if (lRes.status === 'fulfilled' && lRes.value.leaves?.length > 0) {
+        if (lRes.status === 'fulfilled' && Array.isArray(lRes.value?.leaves)) {
           setLeaves(lRes.value.leaves);
         }
-        if (offRes.status === 'fulfilled' && offRes.value.offerLetters?.length > 0) {
+        if (offRes.status === 'fulfilled' && Array.isArray(offRes.value?.offerLetters)) {
           setOfferLetters(offRes.value.offerLetters);
         }
         if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value?.notifications)) {
           setNotifications(notifRes.value.notifications);
         }
-        if (pRes.status === 'fulfilled' && Array.isArray(pRes.value?.projects) && pRes.value.projects.length > 0) {
+        if (pRes.status === 'fulfilled' && Array.isArray(pRes.value?.projects)) {
           const mappedProjects: Project[] = pRes.value.projects.map((p: any) => ({
             id: p.id,
             title: p.title,
@@ -323,7 +323,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           });
           setMeetings(mappedMeetings);
         }
-        if (expRes.status === 'fulfilled' && Array.isArray(expRes.value?.expenses) && expRes.value.expenses.length > 0) {
+        if (expRes.status === 'fulfilled' && Array.isArray(expRes.value?.expenses)) {
           const mappedExpenses: ExpenseRecord[] = expRes.value.expenses.map((e: any) => ({
             id: e.id,
             category: (e.category as any) || 'Office & Admin',
@@ -336,7 +336,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setExpenses(mappedExpenses);
         }
-        if (leadRes.status === 'fulfilled' && Array.isArray(leadRes.value?.leads) && leadRes.value.leads.length > 0) {
+        if (leadRes.status === 'fulfilled' && Array.isArray(leadRes.value?.leads)) {
           const mappedLeads: Lead[] = leadRes.value.leads.map((l: any) => ({
             id: l.id,
             name: l.name,
@@ -356,7 +356,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setLeads(mappedLeads);
         }
-        if (docRes.status === 'fulfilled' && Array.isArray(docRes.value?.documents) && docRes.value.documents.length > 0) {
+        if (docRes.status === 'fulfilled' && Array.isArray(docRes.value?.documents)) {
           const mappedDocs: VaultDocument[] = docRes.value.documents.map((d: any) => ({
             id: d.id,
             title: d.title,
@@ -376,10 +376,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setDocuments(mappedDocs);
         }
-        if (invRes.status === 'fulfilled' && Array.isArray(invRes.value?.invoices) && invRes.value.invoices.length > 0) {
+        if (invRes.status === 'fulfilled' && Array.isArray(invRes.value?.invoices)) {
           setInvoices(invRes.value.invoices);
         }
-        if (auditRes.status === 'fulfilled' && Array.isArray(auditRes.value?.logs) && auditRes.value.logs.length > 0) {
+        if (auditRes.status === 'fulfilled' && Array.isArray(auditRes.value?.logs)) {
           const mappedLogs: AuditLog[] = auditRes.value.logs.map((l: any) => ({
             id: l.id,
             userId: l.userId || currentUser?.id || 'system',

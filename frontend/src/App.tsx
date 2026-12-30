@@ -123,10 +123,12 @@ function AdminRouteGuard({ children, allowedRoles, moduleName = 'This Module' }:
     if (allowed === 'Super Admin' && isDirector) return true;
     if (allowed === 'Project Manager' && isManager) return true;
     if (allowed === 'HR Manager' && isHR) return true;
+    if ((allowed === 'CFO' || allowed === 'Finance Officer') && (userRole === 'CFO' || userRole === 'Finance Officer')) return true;
     if ((allowed === 'Team Member' || allowed === 'Developer') && (
       userRole === 'Employee' ||
       userRole === 'Developer' ||
       userRole === 'Team Member' ||
+      userRole === 'Intern' ||
       userRole.includes('Developer') ||
       userRole.includes('Employee') ||
       userRole.includes('Engineer') ||
@@ -346,10 +348,10 @@ function MainAppRoutes() {
           </IpRestrictionGuard>
         } />
 
-        {/* 6. Finance & Invoices: DIRECTOR ONLY */}
+        {/* 6. Finance, GST Invoices & Payroll */}
         <Route path="/admin/finance" element={
           <IpRestrictionGuard>
-            <AdminRouteGuard allowedRoles={['Super Admin']} moduleName="Finance & Invoices">
+            <AdminRouteGuard allowedRoles={['Super Admin', 'CFO', 'Finance Officer', 'HR Manager', 'Project Manager']} moduleName="Finance, GST & Payroll">
               <FinancePage />
             </AdminRouteGuard>
           </IpRestrictionGuard>
@@ -427,10 +429,10 @@ function MainAppRoutes() {
           </IpRestrictionGuard>
         } />
 
-        {/* 13. Analytics & Reports: Director & Managers */}
+        {/* 13. Analytics & Reports: Director, Managers, CFO & HR */}
         <Route path="/admin/analytics" element={
           <IpRestrictionGuard>
-            <AdminRouteGuard allowedRoles={['Super Admin', 'Project Manager']} moduleName="Analytics & Reports">
+            <AdminRouteGuard allowedRoles={['Super Admin', 'Project Manager', 'CFO', 'HR Manager']} moduleName="Analytics & Reports">
               <AnalyticsPage />
             </AdminRouteGuard>
           </IpRestrictionGuard>

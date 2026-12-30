@@ -42,6 +42,20 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
       orderBy: { createdAt: 'desc' }
     });
 
+    const taskIds = tasks.map(t => t.id);
+    const taskComments = taskIds.length > 0
+      ? await prisma.taskComment.findMany({
+          where: { taskId: { in: taskIds } },
+          orderBy: { createdAt: 'asc' }
+        })
+      : [];
+    const commentsMap = new Map<string, any[]>();
+    for (const c of taskComments) {
+      const list = commentsMap.get(c.taskId) || [];
+      list.push(c);
+      commentsMap.set(c.taskId, list);
+    }
+
     const formatted = tasks.map(t => ({
       ...t,
       status: normalizeTaskStatus(t.status),
@@ -49,7 +63,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
       tags: t.tagsJson ? JSON.parse(t.tagsJson) : [],
       attachments: t.attachmentsJson ? JSON.parse(t.attachmentsJson) : [],
       supportingDocuments: t.supportingDocumentsJson ? JSON.parse(t.supportingDocumentsJson) : [],
-      comments: [],
+      comments: commentsMap.get(t.id) || [],
       acceptanceCriteria: []
     }));
 

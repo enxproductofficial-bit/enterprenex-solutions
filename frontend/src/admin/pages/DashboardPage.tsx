@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAdmin, isExcludedWorkforceRecord } from '../context/useAdmin';
+import { api } from '../api/client';
 import { useLanguage } from '../i18n/useLanguage';
 import {
   Users,
@@ -75,7 +76,17 @@ export const DashboardPage: React.FC = () => {
     userRole === 'Developer' ||
     userRole === 'Intern' ||
     userRole === 'Employee';
-  const isManagerRole = userRole === 'Project Manager' || userRole === 'HR Manager';
+  const isManagerRole = userRole === 'Project Manager' || userRole === 'HR Manager' || userRole === 'CFO';
+
+  const [execSummary, setExecSummary] = useState<any>(null);
+  useEffect(() => {
+    if (isEmployeeRole) return;
+    api.getExecutiveDashboard()
+      .then((res) => {
+        if (res?.summary) setExecSummary(res.summary);
+      })
+      .catch(() => {});
+  }, [isEmployeeRole]);
 
   // Toggle between Executive (Director), Manager, and Employee ("My Workspace") View
   const [activeDashboardMode, setActiveDashboardMode] = useState<'director' | 'manager' | 'employee'>(
@@ -295,8 +306,9 @@ export const DashboardPage: React.FC = () => {
   const availableMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) < 70);
   const highLoadMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) > 90);
 
-  const openTasksMetricCount = safeTasks.filter(t => t && !['Completed', 'Approved', 'Cancelled'].includes(t.status)).length;
-  const loggedHoursMetricTotal = Math.round(safeTasks.reduce((sum, t) => sum + (Number(t?.loggedHours) || 0), 0) * 10) / 10;
+  const openTasksMetricCount = execSummary?.activeTasks ?? safeTasks.filter(t => t && !['Completed', 'Approved', 'Cancelled'].includes(t.status)).length;
+  const loggedHoursMetricTotal = execSummary?.totalLoggedHours ?? Math.round(safeTasks.reduce((sum, t) => sum + (Number(t?.loggedHours) || 0), 0) * 10) / 10;
+  const pendingLeavesMetricCount = execSummary?.pendingLeaves ?? pendingLeaves.length;
 
   return (
     <div>
@@ -353,7 +365,7 @@ export const DashboardPage: React.FC = () => {
             <div className="adm-kpi-header">
               <span className="adm-kpi-label">Leave Requests</span>
             </div>
-            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{pendingLeaves.length}</div>
+            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{pendingLeavesMetricCount}</div>
             <div className="adm-kpi-footer">Pending approvals queue</div>
           </div>
 

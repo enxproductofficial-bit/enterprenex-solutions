@@ -6,6 +6,7 @@ import dashboardRoutes from './routes/dashboard.routes';
 import reportRoutes from './routes/report.routes';
 import auditRoutes from './routes/audit.routes';
 import kpiRoutes from './routes/kpi.routes';
+import assetRoutes from './routes/asset.routes';
 import { signAuthToken } from './middleware/auth';
 import { getIstDateString } from './utils/istTime';
 
@@ -15,6 +16,7 @@ app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/kpi', kpiRoutes);
+app.use('/api/v1/assets', assetRoutes);
 
 async function runTests() {
   let passed = 0;
@@ -155,7 +157,15 @@ async function runTests() {
   (prisma.expense as any).findMany = async () => expensesDb;
   (prisma.invoice as any).findMany = async () => invoicesDb;
   (prisma.taskTimeSession as any).findMany = async () => [{ verifiedActiveMinutes: 150 }];
+  const assetsTicketsDb: any[] = [];
   (prisma.supportTicket as any).count = async () => 2;
+  (prisma.supportTicket as any).create = async ({ data }: any) => {
+    const row = { id: `tkt-${assetsTicketsDb.length + 1}`, createdAt: new Date(), ...data };
+    assetsTicketsDb.push(row);
+    return row;
+  };
+  (prisma.ewmsNotification as any).create = async ({ data }: any) => ({ id: 'notif-1', ...data });
+  (prisma.auditLog as any).create = async () => ({ id: 'log-1' });
   (prisma.companyAnnouncement as any).findMany = async () => [];
   (prisma.scheduledMeeting as any).findMany = async () => [];
   (prisma.asset as any).findMany = async () => [];
@@ -262,6 +272,16 @@ async function runTests() {
         body: JSON.stringify({ title: 'Q4 Zero Bugs', keyResults: [{ id: 'kr-1', progressPercent: 60 }] })
       });
       assert.equal(rOkr.status, 201);
+
+      const rAssetReq = await fetch(`${baseUrl}/api/v1/assets/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenEmp}` },
+        body: JSON.stringify({ category: 'Monitor', reason: 'Dual display for PR review', urgency: 'High' })
+      });
+      assert.equal(rAssetReq.status, 201);
+      const assetReqData: any = await rAssetReq.json();
+      assert.equal(assetReqData.ticket.category, 'IT Hardware Request');
+      assert.equal(assetsTicketsDb.length, 1);
     });
 
     console.log(`\nALL ${passed}/3 MODULE 7 & PHASE 4 TESTS PASSED`);

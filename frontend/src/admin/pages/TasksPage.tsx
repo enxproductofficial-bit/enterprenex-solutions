@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import type { Task, TaskColumn, TaskPriority, TaskAcceptanceCriteria } from '../types';
 
-const TaskPreviewDrawer = React.lazy(() => import('../components/TaskPreviewDrawer'));
+import { TaskPreviewDrawer } from '../components/TaskPreviewDrawer';
 
 // EWMS Section 10: 9-Stage Task Lifecycle Progression
 const NINE_STAGE_LIFECYCLE: { stage: TaskColumn; label: string; badge: string; color: string; desc: string }[] = [
