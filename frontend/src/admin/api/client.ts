@@ -83,6 +83,10 @@ class ApiClient {
     return this.request<{ employees: any[] }>('/employees');
   }
 
+  async getEmployee(id: string) {
+    return this.request<{ employee: any }>(`/employees/${id}`);
+  }
+
   async createEmployee(employeeData: any) {
     return this.request<{ message: string; employee: any; temporaryPassword?: string }>('/employees', {
       method: 'POST',

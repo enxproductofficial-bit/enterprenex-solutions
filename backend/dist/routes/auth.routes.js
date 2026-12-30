@@ -119,10 +119,11 @@ router.post('/login', authSecurity_service_1.loginIpRateLimiter, async (req, res
                     const defaultHash = emp.password && !(0, authSecurity_service_1.shouldUpgradeHash)(emp.password)
                         ? emp.password
                         : await (0, authSecurity_service_1.hashPassword)(rawPassword);
-                    const empRole = (emp.role === 'Super Admin' || emp.role === 'Managing Director' || emp.role === 'Director') ? 'Super Admin' :
-                        (emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
-                            (emp.role.includes('Manager') ? 'Project Manager' :
-                                (emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' : 'Team Member')));
+                    const empRole = (0, auth_1.resolveCanonicalUserRole)(emp.role, {
+                        employmentType: emp.employmentType,
+                        department: emp.department,
+                        allowDirector: emp.email === 'director@enterprenexsolution.com'
+                    });
                     user = await db_1.prisma.user.upsert({
                         where: { email: emp.email },
                         update: {
@@ -886,15 +887,11 @@ router.post('/forgot-password', authSecurity_service_1.loginIpRateLimiter, async
             return;
         }
         const derivedRole = emp
-            ? (emp.role.includes('Director')
-                ? 'Super Admin'
-                : (emp.role.includes('HR') || emp.department === 'Human Resources'
-                    ? 'HR Manager'
-                    : (emp.role.includes('Manager')
-                        ? 'Project Manager'
-                        : (emp.role.includes('Engineer') || emp.role.includes('Developer')
-                            ? 'Developer'
-                            : 'Team Member'))))
+            ? (0, auth_1.resolveCanonicalUserRole)(emp.role, {
+                employmentType: emp.employmentType,
+                department: emp.department,
+                allowDirector: false
+            })
             : 'Team Member';
         await db_1.prisma.$transaction([
             db_1.prisma.user.upsert({

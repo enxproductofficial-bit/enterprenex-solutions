@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.requireRole = exports.hasAnyRole = exports.isFinanceUser = exports.isManagerUser = exports.isHrUser = exports.isDirectorUser = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.isTokenRevoked = exports.revokeSessionToken = exports.SESSION_COOKIE_MAX_AGE_MS = exports.JWT_SECRET = void 0;
+exports.requireRole = exports.hasAnyRole = exports.resolveCanonicalUserRole = exports.isFinanceUser = exports.isManagerUser = exports.isHrUser = exports.isDirectorUser = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.isTokenRevoked = exports.revokeSessionToken = exports.SESSION_COOKIE_MAX_AGE_MS = exports.JWT_SECRET = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const dotenv_1 = __importDefault(require("dotenv"));
@@ -266,6 +266,69 @@ const isFinanceUser = (user) => {
     return r === 'cfo' || r === 'finance officer';
 };
 exports.isFinanceUser = isFinanceUser;
+/**
+ * Resolves a human-facing designation / governance tag into a canonical RBAC User.role.
+ * Never promotes Interns (e.g. "HR Intern") or arbitrary HR-department staff to HR Manager,
+ * and only permits Super Admin assignment when allowDirector is true.
+ */
+const resolveCanonicalUserRole = (rawRole, options) => {
+    const r = (rawRole || '').trim();
+    const lower = r.toLowerCase();
+    const allowDirector = Boolean(options?.allowDirector);
+    // 1. Authoritative parenthesized governance tag from onboarding UI takes precedence
+    if (/\(\s*intern\s*\)/i.test(r))
+        return 'Intern';
+    if (/\(\s*director\s*\)/i.test(r))
+        return allowDirector ? 'Super Admin' : 'Project Manager';
+    if (/\(\s*(manager\s*\(\s*hr\s*\)|hr\s*manager|hr)\s*\)/i.test(r))
+        return 'HR Manager';
+    if (/\(\s*(project\s*manager|manager|team\s*lead)\s*\)/i.test(r))
+        return 'Project Manager';
+    if (/\(\s*employee\s*\)/i.test(r))
+        return 'Team Member';
+    // 2. Direct / job-title role resolution
+    if (lower === 'intern' || /\bintern\b/.test(lower) || /\btrainee\b/.test(lower)) {
+        return 'Intern';
+    }
+    if (lower === 'employee' || lower === 'team member') {
+        return 'Team Member';
+    }
+    if (lower === 'super admin' ||
+        lower === 'director' ||
+        lower === 'director / ceo' ||
+        lower === 'managing director' ||
+        lower === 'ceo' ||
+        lower === 'cmd') {
+        return allowDirector ? 'Super Admin' : 'Project Manager';
+    }
+    if (lower === 'hr manager' ||
+        lower === 'hr' ||
+        lower === 'human resources' ||
+        /\bhr\s*(manager|lead|head|admin|administrator)\b/i.test(lower)) {
+        return 'HR Manager';
+    }
+    if (lower === 'cfo')
+        return 'CFO';
+    if (lower === 'finance officer')
+        return 'Finance Officer';
+    if (lower === 'sales lead')
+        return 'Sales Lead';
+    if (lower === 'project manager' ||
+        lower === 'manager' ||
+        lower === 'team lead' ||
+        /\b(project|engineering|delivery)\s*manager\b/i.test(lower) ||
+        /\bteam\s*lead\b/i.test(lower)) {
+        return 'Project Manager';
+    }
+    if (lower.includes('developer') || lower.includes('engineer')) {
+        return 'Developer';
+    }
+    if ((options?.employmentType || '').toLowerCase() === 'intern') {
+        return 'Intern';
+    }
+    return 'Team Member';
+};
+exports.resolveCanonicalUserRole = resolveCanonicalUserRole;
 const hasAnyRole = (user, allowedRoles) => {
     if (!user)
         return false;

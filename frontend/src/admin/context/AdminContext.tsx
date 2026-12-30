@@ -863,24 +863,36 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addEmployee = (empData: Omit<Employee, 'id'>) => {
-    const newEmp: Employee = {
+    const tempId = 'emp-' + Date.now();
+    const optimisticEmp: Employee = {
       ...empData,
-      id: 'emp-' + Date.now(),
+      id: tempId,
       mustChangePassword: empData.mustChangePassword !== undefined ? empData.mustChangePassword : true
     };
-    setEmployees(prev => [...prev, newEmp]);
-    // Asynchronously sync to backend SQLite database
-    api.createEmployee(empData).catch(err => {
-      console.warn('Backend employee creation fallback:', err);
-    });
-    logAction('Added Employee', 'Team Management', `Added ${newEmp.name} to ${newEmp.department} (Personal contact captured)`);
-    showToast('Team Member Added', `${newEmp.name} added to the organization roster with credentials and contact details.`, 'success');
+    setEmployees(prev => [...prev, optimisticEmp]);
+
+    api.createEmployee(empData)
+      .then((res) => {
+        if (res?.employee) {
+          setEmployees(prev =>
+            prev.map(e => (e.id === tempId ? { ...optimisticEmp, ...res.employee } : e))
+          );
+        }
+        logAction('Added Employee', 'Team Management', `Added ${empData.name} to ${empData.department}`);
+        showToast('Team Member Added', res?.message || `${empData.name} added to the organization roster.`, 'success');
+      })
+      .catch((err: any) => {
+        setEmployees(prev => prev.filter(e => e.id !== tempId));
+        showToast('Employee Creation Failed', err?.message || 'Unable to register employee.', 'error');
+      });
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
+    let previousSnapshot: Employee | undefined;
     setEmployees(prev =>
       prev.map(e => {
         if (e.id === id || e.employeeId === id) {
+          previousSnapshot = e;
           const updated = { ...e, ...updates };
           if (currentUser && (currentUser.id === e.id || currentUser.email === e.email || currentUser.employeeId === e.employeeId)) {
             setCurrentUser(prevUser => (prevUser ? { ...prevUser, avatar: updated.avatar || prevUser.avatar } : null));
@@ -890,11 +902,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return e;
       })
     );
-    // Asynchronously sync to backend SQLite database
-    api.updateEmployee(id, updates).catch(err => {
-      console.warn('Backend employee update fallback:', err);
-    });
-    showToast('Employee Updated', 'Employee record updated.', 'success');
+
+    api.updateEmployee(id, updates)
+      .then((res) => {
+        if (res?.employee) {
+          setEmployees(prev =>
+            prev.map(e => (e.id === id || e.employeeId === id ? { ...e, ...res.employee } : e))
+          );
+        }
+        showToast('Employee Updated', res?.message || 'Employee record updated.', 'success');
+      })
+      .catch((err: any) => {
+        if (previousSnapshot) {
+          setEmployees(prev => prev.map(e => (e.id === id || e.employeeId === id ? previousSnapshot! : e)));
+        }
+        showToast('Update Rejected', err?.message || 'Unable to update employee record.', 'error');
+      });
   };
 
   const updateMyContactInfo = async (personalPhone: string, personalEmail: string) => {

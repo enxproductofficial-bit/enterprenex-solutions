@@ -14,6 +14,7 @@
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx src/seed.ts",
     "test:security": "tsx src/test-phase2-security.ts",
+    "test:employees": "tsx src/test-module1-employees.ts",
     "postinstall": "node scripts/patch-prisma.js",
     "render-build": "npm install && npm run prisma:generate && npm run build",
     "render-start": "node dist/server.js"

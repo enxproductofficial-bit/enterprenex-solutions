@@ -76,7 +76,7 @@ async function ensureEssentialAccounts() {
                         email: 'hr@enterprenexsolution.com',
                         password: hrHash,
                         name: 'HR Administrator',
-                        role: 'Project Manager',
+                        role: 'HR Manager',
                         department: 'Human Resources',
                         avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
                         status: 'Active',

@@ -7,6 +7,7 @@ import {
   signAuthToken,
   extractTokenFromRequest,
   revokeSessionToken,
+  resolveCanonicalUserRole,
   SESSION_COOKIE_MAX_AGE_MS
 } from '../middleware/auth';
 import { sendAdminPasswordResetEmail } from '../services/email.service';
@@ -144,10 +145,11 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
             ? emp.password 
             : await hashPassword(rawPassword);
 
-          const empRole = (emp.role === 'Super Admin' || emp.role === 'Managing Director' || emp.role === 'Director') ? 'Super Admin' :
-            (emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
-            (emp.role.includes('Manager') ? 'Project Manager' :
-            (emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' : 'Team Member')));
+          const empRole = resolveCanonicalUserRole(emp.role, {
+            employmentType: emp.employmentType,
+            department: emp.department,
+            allowDirector: emp.email === 'director@enterprenexsolution.com'
+          });
 
           user = await prisma.user.upsert({
             where: { email: emp.email },
@@ -1003,15 +1005,11 @@ router.post('/forgot-password', loginIpRateLimiter, async (req: Request, res: Re
     }
 
     const derivedRole = emp
-      ? (emp.role.includes('Director')
-          ? 'Super Admin'
-          : (emp.role.includes('HR') || emp.department === 'Human Resources'
-              ? 'HR Manager'
-              : (emp.role.includes('Manager')
-                  ? 'Project Manager'
-                  : (emp.role.includes('Engineer') || emp.role.includes('Developer')
-                      ? 'Developer'
-                      : 'Team Member'))))
+      ? resolveCanonicalUserRole(emp.role, {
+          employmentType: emp.employmentType,
+          department: emp.department,
+          allowDirector: false
+        })
       : 'Team Member';
 
     await prisma.$transaction([

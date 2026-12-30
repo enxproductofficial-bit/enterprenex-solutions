@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
-import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isHrUser, isManagerUser } from '../middleware/auth';
+import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isHrUser, isManagerUser, resolveCanonicalUserRole } from '../middleware/auth';
 import { generateSecureEmployeeId, generateSecureTemporaryPassword, logAuditSecurityEntry } from '../services/security.service';
 import { notifyNewEmployeeRegistered, notifyEmployeeApproved, notifyAccountActivated } from '../services/notification.service';
 import { sendAccountCredentialsEmail } from '../services/email.service';
@@ -94,6 +94,34 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
   }
 });
 
+// GET /api/employees/:id (Get single employee with same role & KYC masking rules)
+router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const emp = await prisma.employee.findFirst({
+      where: { OR: [{ id }, { employeeId: id }] }
+    });
+
+    if (!emp) {
+      res.status(404).json({ error: 'Employee not found.' });
+      return;
+    }
+
+    const isDirector = isDirectorUser(req.user);
+    const isHr = isHrUser(req.user);
+    const isManager = isManagerUser(req.user);
+    const isDirectorOrManager = isDirector || isManager || isHr;
+    const canViewAllPersonalContacts = isDirector || isHr;
+    const isSelf = req.user?.email === emp.email || req.user?.employeeId === emp.employeeId || req.user?.id === emp.id;
+
+    res.json({
+      employee: sanitizeEmployee(emp, isDirectorOrManager, canViewAllPersonalContacts, isDirector, isSelf)
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // POST /api/employees (HR & Director Employee Onboarding & Registration)
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -125,6 +153,38 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
     // Auto-generate employee ID if not provided (12-digit sequential format)
     const assignedEmployeeId = (data.employeeId || '').trim() || await generateSecureEmployeeId(data.department || 'Engineering');
 
+    // Prevent overwriting existing Employee or User accounts via duplicate email or Employee ID
+    const [existingEmployee, existingUser] = await Promise.all([
+      prisma.employee.findFirst({
+        where: {
+          OR: [
+            { email: cleanEmail },
+            { employeeId: assignedEmployeeId }
+          ]
+        },
+        select: { id: true, email: true, employeeId: true }
+      }),
+      prisma.user.findUnique({
+        where: { email: cleanEmail },
+        select: { id: true, email: true }
+      })
+    ]);
+
+    if (existingEmployee) {
+      const conflictField = existingEmployee.email.toLowerCase() === cleanEmail ? 'Email Address' : 'Employee ID';
+      res.status(409).json({
+        error: `Duplicate ${conflictField}: An employee record with this ${conflictField.toLowerCase()} already exists.`
+      });
+      return;
+    }
+
+    if (existingUser) {
+      res.status(409).json({
+        error: 'Duplicate Email Address: An active portal user account with this email already exists.'
+      });
+      return;
+    }
+
     // Immediate Active Login Access: Approved and Active for all newly created staff
     const initialApprovalStatus = 'Approved';
     const initialAccountStatus = data.status || 'Active';
@@ -140,70 +200,55 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
     }
     const annualCtc = Number(data.ctcAnnual || monthlySalary * 12);
 
-    // Determine strict RBAC User Role (Only Directors can create Super Admin accounts)
-    const rawRole = (data.role || data.designation || '').toLowerCase();
-    const userRole = (isDirector && (rawRole === 'super admin' || rawRole === 'director' || rawRole === 'managing director')) ? 'Super Admin' :
-      (rawRole.includes('hr') || data.department === 'Human Resources' ? 'HR Manager' :
-      (rawRole.includes('manager') ? 'Project Manager' :
-      (rawRole.includes('engineer') || rawRole.includes('developer') ? 'Developer' : 'Team Member')));
+    // Determine strict canonical RBAC User Role (only Directors can create Super Admin accounts)
+    const userRole = resolveCanonicalUserRole(data.role || data.designation, {
+      employmentType: data.employmentType,
+      department: data.department,
+      allowDirector: isDirector
+    });
 
-    // Atomic Transaction: Upsert Employee Profile + Auto-provision User Account + Allocate Default Leave Balance
+    // Atomic Transaction: Create Employee Profile + Provision User Account + Allocate Default Leave Balance
     const { newEmp } = await prisma.$transaction(async (tx) => {
-      const empData = {
-        employeeId: assignedEmployeeId,
-        password: hashedPassword,
-        temporaryPassword: hashedPassword,
-        name: cleanName,
-        role: data.role || data.designation || 'Team Member',
-        department: data.department || 'Engineering',
-        email: cleanEmail,
-        phone: data.phone || data.mobileNumber || '+91-9000000000',
-        personalEmail: data.personalEmail || cleanEmail,
-        personalPhone: data.personalPhone || data.phone || data.mobileNumber,
-        avatar: data.avatar || data.profilePhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        address: data.address || null,
-        reportingManager: data.reportingManager || 'Managing Director',
-        probationPeriod: data.probationPeriod || '3 Months',
-        resumeUrl: data.resumeUrl || null,
-        documentsJson: JSON.stringify(data.documents || data.requiredDocuments || []),
-        salaryMonthly: monthlySalary,
-        ctcAnnual: annualCtc,
-        workloadPercentage: Number(data.workloadPercentage || 100),
-        status: initialAccountStatus,
-        approvalStatus: initialApprovalStatus,
-        panNumber: data.panNumber || null,
-        panDocUrl: data.panDocUrl || null,
-        aadhaarNumber: data.aadhaarNumber || null,
-        aadhaarDocUrl: data.aadhaarDocUrl || null,
-        kycStatus: data.kycStatus || 'Not Submitted',
-        employmentType: data.employmentType || 'Full-time',
-        workMode: data.workMode || 'Hybrid',
-        mustChangePassword: true,
-        isAccountActivated: true,
-        skillsMatrixJson: JSON.stringify(data.skillsMatrix || []),
-        educationJson: JSON.stringify(data.education || []),
-        joinDate: data.joinDate || data.joiningDate || new Date().toISOString().split('T')[0]
-      };
-
-      const emp = await tx.employee.upsert({
-        where: { email: cleanEmail },
-        update: empData,
-        create: empData
+      const emp = await tx.employee.create({
+        data: {
+          employeeId: assignedEmployeeId,
+          password: hashedPassword,
+          temporaryPassword: hashedPassword,
+          name: cleanName,
+          role: data.role || data.designation || 'Team Member',
+          department: data.department || 'Engineering',
+          email: cleanEmail,
+          phone: data.phone || data.mobileNumber || '+91-9000000000',
+          personalEmail: data.personalEmail || cleanEmail,
+          personalPhone: data.personalPhone || data.phone || data.mobileNumber,
+          avatar: data.avatar || data.profilePhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          address: data.address || null,
+          reportingManager: data.reportingManager || 'Managing Director',
+          probationPeriod: data.probationPeriod || '3 Months',
+          resumeUrl: data.resumeUrl || null,
+          documentsJson: JSON.stringify(data.documents || data.requiredDocuments || []),
+          salaryMonthly: monthlySalary,
+          ctcAnnual: annualCtc,
+          workloadPercentage: Number(data.workloadPercentage || 100),
+          status: initialAccountStatus,
+          approvalStatus: initialApprovalStatus,
+          panNumber: data.panNumber || null,
+          panDocUrl: data.panDocUrl || null,
+          aadhaarNumber: data.aadhaarNumber || null,
+          aadhaarDocUrl: data.aadhaarDocUrl || null,
+          kycStatus: data.kycStatus || 'Not Submitted',
+          employmentType: data.employmentType || 'Full-time',
+          workMode: data.workMode || 'Hybrid',
+          mustChangePassword: true,
+          isAccountActivated: true,
+          skillsMatrixJson: JSON.stringify(data.skillsMatrix || []),
+          educationJson: JSON.stringify(data.education || []),
+          joinDate: data.joinDate || data.joiningDate || new Date().toISOString().split('T')[0]
+        }
       });
 
-      await tx.user.upsert({
-        where: { email: emp.email },
-        update: {
-          employeeId: emp.employeeId,
-          password: hashedPassword,
-          name: emp.name,
-          role: userRole,
-          department: emp.department,
-          status: 'Active',
-          avatar: emp.avatar,
-          mustChangePassword: true
-        },
-        create: {
+      await tx.user.create({
+        data: {
           email: emp.email,
           employeeId: emp.employeeId,
           password: hashedPassword,
@@ -345,15 +390,12 @@ router.post('/:id/activate', authenticateToken, async (req: AuthRequest, res: Re
     const temporaryPassword = req.body.password || generateSecureTemporaryPassword();
     const hashedPassword = await hashPassword(temporaryPassword);
 
-    // Determine target User role (only Directors can assign Super Admin)
-    const requestedRole = assignedRole || (
-      emp.role === 'Super Admin' || emp.role === 'Managing Director' ? 'Super Admin' :
-      emp.role.includes('HR') || emp.department === 'Human Resources' ? 'HR Manager' :
-      emp.role.includes('Manager') ? 'Project Manager' :
-      emp.role.includes('Engineer') || emp.role.includes('Developer') ? 'Developer' :
-      'Team Member'
-    );
-    const finalRole = !isDirector && requestedRole === 'Super Admin' ? 'Project Manager' : requestedRole;
+    // Determine canonical target User role (only Directors can assign Super Admin)
+    const finalRole = resolveCanonicalUserRole(assignedRole || emp.role, {
+      employmentType: emp.employmentType,
+      department: emp.department,
+      allowDirector: isDirector
+    });
 
     // Update Employee and User records in an atomic transaction
     const [updatedEmp] = await prisma.$transaction([
@@ -520,7 +562,7 @@ router.put('/:id/skills/verify', authenticateToken, requireRole(['Super Admin', 
       data: { skillsMatrixJson: JSON.stringify(updatedSkills) }
     });
 
-    res.json({ message: `Skill ${skillName} verified at Level ${verifiedRating}/5.`, employee: sanitizeSingleEmployee(updated) });
+    res.json({ message: `Skill ${skillName} verified at Level ${verifiedRating}/5.`, employee: sanitizeSingleEmployee(updated, isDirectorUser(req.user)) });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -561,7 +603,7 @@ router.put('/me/contact', authenticateToken, async (req: AuthRequest, res: Respo
       }
     });
 
-    res.json({ message: 'Personal contact details successfully updated.', employee: sanitizeSingleEmployee(updated) });
+    res.json({ message: 'Personal contact details successfully updated.', employee: sanitizeSingleEmployee(updated, isDirectorUser(req.user)) });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -589,6 +631,15 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
 
     if (!isDirector && !isHr && !isManager && !isSelf) {
       res.status(403).json({ error: 'Access forbidden: Employees cannot modify other employee accounts.' });
+      return;
+    }
+
+    const isTargetDirector =
+      isDirectorUser({ role: emp.role, department: emp.department }) ||
+      emp.email === 'director@enterprenexsolution.com';
+
+    if (isTargetDirector && !isDirector) {
+      res.status(403).json({ error: 'Access forbidden: Only an Executive Director can modify a Director account.' });
       return;
     }
 
@@ -635,17 +686,26 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
         ctcAnnual: isDirector && updates.ctcAnnual !== undefined ? Number(updates.ctcAnnual) : undefined,
         workloadPercentage: (isDirector || isManager) && updates.workloadPercentage !== undefined ? Number(updates.workloadPercentage) : undefined,
         status: isDirector || isHr ? updates.status : undefined,
-        approvalStatus: isDirector || isHr ? (updates.approvalStatus || 'Approved') : undefined,
+        approvalStatus: isDirector ? updates.approvalStatus : undefined,
         panNumber: isDirector ? updates.panNumber : undefined,
         aadhaarNumber: isDirector ? updates.aadhaarNumber : undefined,
-        kycStatus: isDirector || isManager ? updates.kycStatus : undefined,
+        kycStatus: isDirector || isHr ? updates.kycStatus : undefined,
         skillsMatrixJson: updates.skillsMatrix ? JSON.stringify(updates.skillsMatrix) : undefined,
         educationJson: updates.education ? JSON.stringify(updates.education) : undefined
       }
     });
 
-    // Synchronize password and status with User authentication table atomically
-    if (newHash || updates.status || updates.role) {
+    // Synchronize password, role, department, name, and status with User authentication table atomically
+    const syncedUserRole =
+      isDirector && updates.role
+        ? resolveCanonicalUserRole(updates.role, {
+            employmentType: updated.employmentType,
+            department: updated.department,
+            allowDirector: isDirector
+          })
+        : undefined;
+
+    if (newHash || updates.status || syncedUserRole || updates.department || (isDirector && updates.name)) {
       await prisma.user.updateMany({
         where: {
           OR: [
@@ -655,7 +715,10 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
         },
         data: {
           ...(newHash ? { password: newHash, mustChangePassword: false } : {}),
-          ...(updates.status ? { status: updates.status } : {})
+          ...(updates.status ? { status: updates.status } : {}),
+          ...(syncedUserRole ? { role: syncedUserRole } : {}),
+          ...(updates.department ? { department: updates.department } : {}),
+          ...(isDirector && updates.name ? { name: updates.name } : {})
         }
       }).catch(err => console.warn('User update sync fallback:', err));
     }

@@ -69,7 +69,11 @@ export const DashboardPage: React.FC = () => {
     currentUser?.email === 'director@enterprenexsolution.com';
 
   const userRole = currentUser?.role || 'Super Admin';
-  const isEmployeeRole = userRole === 'Team Member' || userRole === 'Developer';
+  const isEmployeeRole =
+    userRole === 'Team Member' ||
+    userRole === 'Developer' ||
+    userRole === 'Intern' ||
+    userRole === 'Employee';
   const isManagerRole = userRole === 'Project Manager' || userRole === 'HR Manager';
 
   // Toggle between Executive (Director), Manager, and Employee ("My Workspace") View

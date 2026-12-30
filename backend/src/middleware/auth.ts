@@ -314,6 +314,72 @@ export const isFinanceUser = (user: RoleSubject): boolean => {
   return r === 'cfo' || r === 'finance officer';
 };
 
+/**
+ * Resolves a human-facing designation / governance tag into a canonical RBAC User.role.
+ * Never promotes Interns (e.g. "HR Intern") or arbitrary HR-department staff to HR Manager,
+ * and only permits Super Admin assignment when allowDirector is true.
+ */
+export const resolveCanonicalUserRole = (
+  rawRole?: string | null,
+  options?: { employmentType?: string | null; department?: string | null; allowDirector?: boolean }
+): string => {
+  const r = (rawRole || '').trim();
+  const lower = r.toLowerCase();
+  const allowDirector = Boolean(options?.allowDirector);
+
+  // 1. Authoritative parenthesized governance tag from onboarding UI takes precedence
+  if (/\(\s*intern\s*\)/i.test(r)) return 'Intern';
+  if (/\(\s*director\s*\)/i.test(r)) return allowDirector ? 'Super Admin' : 'Project Manager';
+  if (/\(\s*(manager\s*\(\s*hr\s*\)|hr\s*manager|hr)\s*\)/i.test(r)) return 'HR Manager';
+  if (/\(\s*(project\s*manager|manager|team\s*lead)\s*\)/i.test(r)) return 'Project Manager';
+  if (/\(\s*employee\s*\)/i.test(r)) return 'Team Member';
+
+  // 2. Direct / job-title role resolution
+  if (lower === 'intern' || /\bintern\b/.test(lower) || /\btrainee\b/.test(lower)) {
+    return 'Intern';
+  }
+  if (lower === 'employee' || lower === 'team member') {
+    return 'Team Member';
+  }
+  if (
+    lower === 'super admin' ||
+    lower === 'director' ||
+    lower === 'director / ceo' ||
+    lower === 'managing director' ||
+    lower === 'ceo' ||
+    lower === 'cmd'
+  ) {
+    return allowDirector ? 'Super Admin' : 'Project Manager';
+  }
+  if (
+    lower === 'hr manager' ||
+    lower === 'hr' ||
+    lower === 'human resources' ||
+    /\bhr\s*(manager|lead|head|admin|administrator)\b/i.test(lower)
+  ) {
+    return 'HR Manager';
+  }
+  if (lower === 'cfo') return 'CFO';
+  if (lower === 'finance officer') return 'Finance Officer';
+  if (lower === 'sales lead') return 'Sales Lead';
+  if (
+    lower === 'project manager' ||
+    lower === 'manager' ||
+    lower === 'team lead' ||
+    /\b(project|engineering|delivery)\s*manager\b/i.test(lower) ||
+    /\bteam\s*lead\b/i.test(lower)
+  ) {
+    return 'Project Manager';
+  }
+  if (lower.includes('developer') || lower.includes('engineer')) {
+    return 'Developer';
+  }
+  if ((options?.employmentType || '').toLowerCase() === 'intern') {
+    return 'Intern';
+  }
+  return 'Team Member';
+};
+
 export const hasAnyRole = (user: RoleSubject, allowedRoles?: string[]): boolean => {
   if (!user) return false;
   if (isDirectorUser(user)) return true;
