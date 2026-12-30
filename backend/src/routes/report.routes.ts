@@ -1,11 +1,12 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { enforceAdminIp } from '../middleware/security';
 
 const router = Router();
 
 // GET /api/v1/reports/workforce-summary (Executive & HR Only)
-router.get('/workforce-summary', authenticateToken, requireRole(['Super Admin', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(['Super Admin', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const today = new Date();
     const thirtyDaysAgo = new Date();

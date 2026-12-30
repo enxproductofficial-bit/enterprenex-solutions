@@ -231,3 +231,40 @@ export const validateSafeDocumentUrl = (url: unknown): { valid: boolean; reason?
 
   return { valid: false, reason: 'Document URL must use https://, http://, /, #, or an approved PDF/image upload.' };
 };
+
+export const normalizeClientIp = (req: Request): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const rawIp = typeof forwarded === 'string' && forwarded.trim()
+    ? forwarded.split(',')[0].trim()
+    : (req.ip || req.socket?.remoteAddress || '127.0.0.1');
+  return rawIp.replace(/^::ffff:/i, '');
+};
+
+export const isAdminIpAllowed = (ip: string): boolean => {
+  if (process.env.ENFORCE_ADMIN_IP !== 'true') return true;
+  const envIps = (process.env.ALLOWED_ADMIN_IPS || '')
+    .split(',')
+    .map(s => s.trim().replace(/^::ffff:/i, ''))
+    .filter(Boolean);
+  const allowed = new Set(['127.0.0.1', '::1', ...envIps]);
+  return allowed.has(ip.replace(/^::ffff:/i, ''));
+};
+
+/**
+ * Optional backend IP perimeter enforcement (active when ENFORCE_ADMIN_IP=true).
+ */
+export const enforceAdminIp = (req: Request, res: Response, next: NextFunction): void => {
+  if (process.env.ENFORCE_ADMIN_IP !== 'true') {
+    next();
+    return;
+  }
+  const clientIp = normalizeClientIp(req);
+  if (!isAdminIpAllowed(clientIp)) {
+    res.status(403).json({
+      error: 'Access denied: Client IP is not permitted by administrative IP restriction policy.',
+      clientIp
+    });
+    return;
+  }
+  next();
+};

@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
+import { enforceAdminIp } from '../middleware/security';
 
 const router = Router();
 
@@ -115,7 +116,7 @@ router.get('/workspace', authenticateToken, async (req: AuthRequest, res: Respon
 });
 
 // GET /api/v1/dashboard/executive (Executive & C-Suite summary telemetry - Role Guarded)
-router.get('/executive', authenticateToken, requireRole(['Super Admin', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/executive', enforceAdminIp, authenticateToken, requireRole(['Super Admin', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const today = new Date().toISOString().split('T')[0];
 

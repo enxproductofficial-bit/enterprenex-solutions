@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateSafeDocumentUrl = exports.corsOriginValidator = exports.isOriginAllowed = exports.getAllowedCorsOrigins = exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
+exports.enforceAdminIp = exports.isAdminIpAllowed = exports.normalizeClientIp = exports.validateSafeDocumentUrl = exports.corsOriginValidator = exports.isOriginAllowed = exports.getAllowedCorsOrigins = exports.globalErrorHandler = exports.securityHeaders = exports.sanitizeInputs = exports.rateLimiter = void 0;
 const rateLimitStore = new Map();
 /**
  * Configurable Rate Limiter to prevent DoS attacks and DB crashes
@@ -201,3 +201,41 @@ const validateSafeDocumentUrl = (url) => {
     return { valid: false, reason: 'Document URL must use https://, http://, /, #, or an approved PDF/image upload.' };
 };
 exports.validateSafeDocumentUrl = validateSafeDocumentUrl;
+const normalizeClientIp = (req) => {
+    const forwarded = req.headers['x-forwarded-for'];
+    const rawIp = typeof forwarded === 'string' && forwarded.trim()
+        ? forwarded.split(',')[0].trim()
+        : (req.ip || req.socket?.remoteAddress || '127.0.0.1');
+    return rawIp.replace(/^::ffff:/i, '');
+};
+exports.normalizeClientIp = normalizeClientIp;
+const isAdminIpAllowed = (ip) => {
+    if (process.env.ENFORCE_ADMIN_IP !== 'true')
+        return true;
+    const envIps = (process.env.ALLOWED_ADMIN_IPS || '')
+        .split(',')
+        .map(s => s.trim().replace(/^::ffff:/i, ''))
+        .filter(Boolean);
+    const allowed = new Set(['127.0.0.1', '::1', ...envIps]);
+    return allowed.has(ip.replace(/^::ffff:/i, ''));
+};
+exports.isAdminIpAllowed = isAdminIpAllowed;
+/**
+ * Optional backend IP perimeter enforcement (active when ENFORCE_ADMIN_IP=true).
+ */
+const enforceAdminIp = (req, res, next) => {
+    if (process.env.ENFORCE_ADMIN_IP !== 'true') {
+        next();
+        return;
+    }
+    const clientIp = (0, exports.normalizeClientIp)(req);
+    if (!(0, exports.isAdminIpAllowed)(clientIp)) {
+        res.status(403).json({
+            error: 'Access denied: Client IP is not permitted by administrative IP restriction policy.',
+            clientIp
+        });
+        return;
+    }
+    next();
+};
+exports.enforceAdminIp = enforceAdminIp;

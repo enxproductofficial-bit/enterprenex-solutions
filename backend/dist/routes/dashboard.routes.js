@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const router = (0, express_1.Router)();
 // GET /api/v1/dashboard/workspace (Unified Employee "My Workspace" hub)
 router.get('/workspace', auth_1.authenticateToken, async (req, res) => {
@@ -105,7 +106,7 @@ router.get('/workspace', auth_1.authenticateToken, async (req, res) => {
     }
 });
 // GET /api/v1/dashboard/executive (Executive & C-Suite summary telemetry - Role Guarded)
-router.get('/executive', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
+router.get('/executive', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
     try {
         const today = new Date().toISOString().split('T')[0];
         const [totalEmployees, pendingOnboarding, pendingOfferLetters, totalProjects, activeTasks, todayAttendance, pendingLeaves, pendingExpenses] = await Promise.all([

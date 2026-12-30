@@ -110,4 +110,23 @@ test('sanitizeInputs strips script tags, prototype pollution keys, and MongoDB o
     strict_1.default.equal('$ne' in reqMock.body, false);
     strict_1.default.equal({}.polluted, undefined);
 });
+test('enforceAdminIp enforces ALLOWED_ADMIN_IPS when ENFORCE_ADMIN_IP=true', () => {
+    const prevEnforce = process.env.ENFORCE_ADMIN_IP;
+    const prevIps = process.env.ALLOWED_ADMIN_IPS;
+    try {
+        process.env.ENFORCE_ADMIN_IP = 'true';
+        process.env.ALLOWED_ADMIN_IPS = '203.0.113.10';
+        strict_1.default.equal((0, security_1.isAdminIpAllowed)('203.0.113.10'), true);
+        strict_1.default.equal((0, security_1.isAdminIpAllowed)('198.51.100.99'), false);
+        let deniedStatus = 200;
+        let passedNext = false;
+        (0, security_1.enforceAdminIp)({ headers: { 'x-forwarded-for': '198.51.100.99' }, socket: {} }, { status(code) { deniedStatus = code; return this; }, json() { return this; } }, () => { passedNext = true; });
+        strict_1.default.equal(passedNext, false);
+        strict_1.default.equal(deniedStatus, 403);
+    }
+    finally {
+        process.env.ENFORCE_ADMIN_IP = prevEnforce;
+        process.env.ALLOWED_ADMIN_IPS = prevIps;
+    }
+});
 console.log(`\nALL ${passed}/${passed} PHASE 2 SECURITY TESTS PASSED`);

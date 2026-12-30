@@ -3,9 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
+const security_1 = require("../middleware/security");
 const router = (0, express_1.Router)();
 // GET /api/v1/reports/workforce-summary (Executive & HR Only)
-router.get('/workforce-summary', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
+router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
     try {
         const today = new Date();
         const thirtyDaysAgo = new Date();

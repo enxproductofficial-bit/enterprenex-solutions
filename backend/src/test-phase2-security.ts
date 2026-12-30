@@ -13,7 +13,7 @@ import {
   hasAnyRole,
   requireRole
 } from './middleware/auth';
-import { validateSafeDocumentUrl, isOriginAllowed, sanitizeInputs } from './middleware/security';
+import { validateSafeDocumentUrl, isOriginAllowed, sanitizeInputs, isAdminIpAllowed, enforceAdminIp } from './middleware/security';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -141,6 +141,30 @@ test('sanitizeInputs strips script tags, prototype pollution keys, and MongoDB o
   assert.equal(reqMock.body.name, 'Alice');
   assert.equal('$ne' in reqMock.body, false);
   assert.equal(({} as any).polluted, undefined);
+});
+
+test('enforceAdminIp enforces ALLOWED_ADMIN_IPS when ENFORCE_ADMIN_IP=true', () => {
+  const prevEnforce = process.env.ENFORCE_ADMIN_IP;
+  const prevIps = process.env.ALLOWED_ADMIN_IPS;
+  try {
+    process.env.ENFORCE_ADMIN_IP = 'true';
+    process.env.ALLOWED_ADMIN_IPS = '203.0.113.10';
+    assert.equal(isAdminIpAllowed('203.0.113.10'), true);
+    assert.equal(isAdminIpAllowed('198.51.100.99'), false);
+
+    let deniedStatus = 200;
+    let passedNext = false;
+    enforceAdminIp(
+      { headers: { 'x-forwarded-for': '198.51.100.99' }, socket: {} } as any,
+      { status(code: number) { deniedStatus = code; return this; }, json() { return this; } } as any,
+      () => { passedNext = true; }
+    );
+    assert.equal(passedNext, false);
+    assert.equal(deniedStatus, 403);
+  } finally {
+    process.env.ENFORCE_ADMIN_IP = prevEnforce;
+    process.env.ALLOWED_ADMIN_IPS = prevIps;
+  }
 });
 
 console.log(`\nALL ${passed}/${passed} PHASE 2 SECURITY TESTS PASSED`);
