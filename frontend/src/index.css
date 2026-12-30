@@ -372,18 +372,18 @@ button, input, select, textarea {
 }
 
 .hero-badge--top-right {
-  top: 18%;
-  right: 8%;
+  top: 8%;
+  right: 4%;
 }
 
 .hero-badge--mid-right {
-  top: 45%;
-  right: 14%;
+  top: 18%;
+  right: 26%;
 }
 
 .hero-badge--bottom-right {
-  bottom: 5%;
-  right: 9%;
+  bottom: 8%;
+  right: 36%;
 }
 
 @media (max-width: 1024px) {
