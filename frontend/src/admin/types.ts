@@ -686,6 +686,7 @@ export interface OfferLetter {
   sentAt?: string;
   respondedAt?: string;
   candidateResponseRemarks?: string;
+  candidatePhone?: string;
   candidateAddress?: string;
   placeOfJoining?: string;
   workMode?: string;

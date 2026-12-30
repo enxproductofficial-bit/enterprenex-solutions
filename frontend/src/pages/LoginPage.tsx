@@ -162,6 +162,7 @@ export const LoginPage: React.FC = () => {
       // Success
       if (data.token) {
         localStorage.setItem('ewms_token', data.token);
+        localStorage.setItem('ewms_auth_token', data.token);
       }
       setIsLoading(false);
       const userObj = data.user;
@@ -176,6 +177,7 @@ export const LoginPage: React.FC = () => {
         department: userObj.department,
         status: 'Active',
         lastLogin: 'Just now',
+        phone: userObj.phone,
         employeeId: userObj.employeeId,
         mustChangePassword: mustChange
       });
@@ -271,7 +273,7 @@ export const LoginPage: React.FC = () => {
         localStorage.setItem('ewms_auth_token', data.token);
         login(data.user);
         showToast?.('Account Activated', `Welcome to Enterprenex, ${data.user.name}! Your workspace is active.`, 'success');
-        navigate('/employee');
+        navigate('/admin/my-hub');
       } else {
         setStatusMessage('Account successfully activated! Your new permanent password has been set. You may now sign in.');
         showToast?.('Account Activated', 'Your employee workspace has been activated. Please sign in.', 'success');

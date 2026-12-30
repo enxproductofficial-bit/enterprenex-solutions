@@ -141,7 +141,19 @@ router.get('/:id/pdf', auth_1.authenticateToken, async (req, res) => {
             res.status(403).json({ error: 'Access forbidden: You can only download your own confidential offer letter.' });
             return;
         }
-        const pdfBuffer = await (0, pdf_service_1.generateOfferLetterPdf)(offer);
+        const matchedEmp = await db_1.prisma.employee.findFirst({
+            where: {
+                OR: [
+                    ...(offer.employeeId ? [{ employeeId: offer.employeeId }] : []),
+                    ...(offer.employeeEmail ? [{ email: offer.employeeEmail }] : [])
+                ]
+            },
+            select: { phone: true }
+        });
+        const pdfBuffer = await (0, pdf_service_1.generateOfferLetterPdf)({
+            ...offer,
+            candidatePhone: matchedEmp?.phone || null
+        });
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="Enterprenex_Offer_Letter_${offer.offerLetterNo}.pdf"`);
         res.send(pdfBuffer);

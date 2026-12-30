@@ -17,7 +17,7 @@ import {
   X,
   FileCheck
 } from 'lucide-react';
-import { printOfferLetterClean } from '../../utils/offerLetterPdfFallback';
+import { printOfferLetterClean, resolveOfferFields, getCompanySealSvg } from '../../utils/offerLetterPdfFallback';
 import type { OfferLetter, OfferLetterStatus } from '../types';
 
 export const OfferLettersPage: React.FC = () => {
@@ -967,7 +967,20 @@ export const OfferLettersPage: React.FC = () => {
       )}
 
       {/* ── 4. PROFESSIONAL HIGH-DEFINITION PRINT/PDF MODAL ── */}
-      {selectedOfferForPreview && (
+      {selectedOfferForPreview && (() => {
+        const matchedEmp = employees.find(
+          e =>
+            (e.employeeId && selectedOfferForPreview.employeeId && e.employeeId === selectedOfferForPreview.employeeId) ||
+            (e.email && selectedOfferForPreview.employeeEmail && e.email.toLowerCase() === selectedOfferForPreview.employeeEmail.toLowerCase())
+        );
+        const enrichedOffer: OfferLetter = matchedEmp?.phone && !selectedOfferForPreview.candidatePhone
+          ? { ...selectedOfferForPreview, candidatePhone: matchedEmp.phone }
+          : selectedOfferForPreview;
+        const f = resolveOfferFields(enrichedOffer);
+        const roleWord = f.isInternship ? 'internship' : 'employment';
+        const personWord = f.isInternship ? 'intern' : 'employee';
+
+        return (
         <div className="offer-modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1rem' }}>
           <div className="offer-modal-shell" style={{ maxWidth: '850px', width: '100%', maxHeight: '92vh', overflowY: 'auto', background: '#fff', color: '#1e293b', borderRadius: '12px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)', position: 'relative' }}>
             {/* Top Toolbar (Non-printable) */}
@@ -975,21 +988,21 @@ export const OfferLettersPage: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <FileText size={18} style={{ color: '#38bdf8' }} />
                 <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
-                  Official Document Preview – {selectedOfferForPreview.offerLetterNo}
+                  Official Document Preview – {enrichedOffer.offerLetterNo}
                 </span>
                 <span style={{ background: 'rgba(255,255,255,0.15)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.75rem' }}>
-                  {selectedOfferForPreview.status}
+                  {enrichedOffer.status}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '0.75rem' }}>
                 <button
-                  onClick={() => printOfferLetterClean(selectedOfferForPreview)}
+                  onClick={() => printOfferLetterClean(enrichedOffer)}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', border: 'none', padding: '0.45rem 1rem', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}
                 >
                   <Printer size={16} /> Print / Save PDF
                 </button>
                 <button
-                  onClick={() => downloadOfferLetterPdf(selectedOfferForPreview.id, selectedOfferForPreview.offerLetterNo, selectedOfferForPreview)}
+                  onClick={() => downloadOfferLetterPdf(enrichedOffer.id, enrichedOffer.offerLetterNo, enrichedOffer)}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#059669', color: '#fff', border: 'none', padding: '0.45rem 1rem', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '0.85rem' }}
                 >
                   <Download size={16} /> Download PDF
@@ -1005,383 +1018,310 @@ export const OfferLettersPage: React.FC = () => {
             </div>
 
             {/* Printable A4 2-Page Letterhead Body */}
-            {(() => {
-              const offer = selectedOfferForPreview;
-              const isInternship = true;
-
-              const department = offer.department && offer.department !== 'Engineering' ? offer.department : 'IT';
-              const reportingTo = offer.reportingManager || 'Managing Director';
-              const placeOfJoining = offer.placeOfJoining || 'chh sambhajinagar,Maharashtra,india';
-              const workMode = offer.workMode || 'online';
-              const durationText = offer.probationPeriod || '3 (Three) Months from the Date of Joining';
-
-              const formatJoiningDate = (raw?: string | null): string => {
-                if (!raw) {
-                  const today = new Date();
-                  const d = String(today.getDate()).padStart(2, '0');
-                  const m = today.toLocaleString('en-US', { month: 'short' });
-                  const y = today.getFullYear();
-                  return `${d}${m}${y}`;
+            <div id="printable-offer-letter" style={{ background: '#f1f5f9', padding: '2rem 1rem', display: 'flex', flexDirection: 'column', gap: '2rem', alignItems: 'center' }}>
+              <style>{`
+                @media print {
+                  body * { visibility: hidden !important; }
+                  .offer-modal-backdrop, .offer-modal-shell {
+                    position: static !important;
+                    inset: auto !important;
+                    width: 100% !important;
+                    max-width: none !important;
+                    max-height: none !important;
+                    overflow: visible !important;
+                    background: none !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                    box-shadow: none !important;
+                    border-radius: 0 !important;
+                    display: block !important;
+                    backdrop-filter: none !important;
+                  }
+                  #printable-offer-letter, #printable-offer-letter * { visibility: visible !important; }
+                  #printable-offer-letter {
+                    position: static !important;
+                    width: 100% !important;
+                    padding: 0 !important;
+                    background: none !important;
+                    gap: 0 !important;
+                    display: block !important;
+                  }
+                  .offer-preview-sheet {
+                    box-shadow: none !important;
+                    border: none !important;
+                    margin: 0 !important;
+                    width: 100% !important;
+                    max-width: none !important;
+                    height: 274mm !important;
+                    overflow: hidden !important;
+                    page-break-after: always !important;
+                    padding: 10mm 16mm !important;
+                  }
+                  .offer-preview-sheet:last-child {
+                    page-break-after: auto !important;
+                  }
+                  .no-print { display: none !important; }
                 }
-                if (/^\d{1,2}[A-Za-z]{3}\d{4}$/.test(raw.trim())) {
-                  return raw.trim();
-                }
-                const parsed = new Date(raw);
-                if (!isNaN(parsed.getTime())) {
-                  const d = String(parsed.getDate()).padStart(2, '0');
-                  const m = parsed.toLocaleString('en-US', { month: 'short' });
-                  const y = parsed.getFullYear();
-                  return `${d}${m}${y}`;
-                }
-                return raw;
-              };
+              `}</style>
 
-              const startDate = formatJoiningDate(offer.joiningDate);
-              const workingHours = offer.workingHours || '4 to 6 hours per day, as assigned by the Reporting Manager';
-              const workingDays = offer.workingDays || 'Monday - saturday';
-              const address = offer.candidateAddress || 'Burdwan, West Bengal';
-              const stipendText = 'This is an unpaid internship. No monetary compensation shall be provided for the duration of the internship.';
-
-              const dateObj = new Date(offer.createdAt);
-              const formattedDate = `${dateObj.getDate()} ${dateObj.toLocaleString('en-US', { month: 'short' })} ${dateObj.getFullYear()}`;
-
-              return (
-                <div id="printable-offer-letter" style={{ background: '#f1f5f9', padding: '2rem 1rem', display: 'flex', flexDirection: 'column', gap: '2rem', alignItems: 'center' }}>
-                  <style>{`
-                    @media print {
-                      body * { visibility: hidden !important; }
-                      .offer-modal-backdrop, .offer-modal-shell {
-                        position: static !important;
-                        inset: auto !important;
-                        width: 100% !important;
-                        max-width: none !important;
-                        max-height: none !important;
-                        overflow: visible !important;
-                        background: none !important;
-                        padding: 0 !important;
-                        margin: 0 !important;
-                        box-shadow: none !important;
-                        border-radius: 0 !important;
-                        display: block !important;
-                        backdrop-filter: none !important;
-                      }
-                      #printable-offer-letter, #printable-offer-letter * { visibility: visible !important; }
-                      #printable-offer-letter {
-                        position: static !important;
-                        width: 100% !important;
-                        padding: 0 !important;
-                        background: none !important;
-                        gap: 0 !important;
-                        display: block !important;
-                      }
-                      .offer-preview-sheet {
-                        box-shadow: none !important;
-                        border: none !important;
-                        margin: 0 !important;
-                        width: 100% !important;
-                        max-width: none !important;
-                        min-height: 280mm !important;
-                        page-break-after: always !important;
-                        padding: 12mm 18mm 12mm 18mm !important;
-                      }
-                      .offer-preview-sheet:last-child {
-                        page-break-after: auto !important;
-                      }
-                      .no-print { display: none !important; }
-                    }
-                  `}</style>
-
-                  {/* ════════ PAGE 1 ════════ */}
-                  <div
-                    className="offer-preview-sheet"
-                    style={{
-                      width: '100%',
-                      maxWidth: '780px',
-                      background: '#ffffff',
-                      color: '#1a1a1a',
-                      padding: '2.5rem 3rem 2rem 3rem',
-                      boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
-                      borderRadius: '4px',
-                      fontFamily: "'Times New Roman', Times, serif",
-                      fontSize: '0.86rem',
-                      lineHeight: '1.45',
-                      boxSizing: 'border-box',
-                      minHeight: '1050px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      {/* Page 1 Header */}
-                      <div style={{ textAlign: 'center', marginBottom: '4px' }}>
-                        <img
-                          src="/images/enterprenex-logo.png"
-                          alt="Enterprenex Logo"
-                          style={{ width: '74px', height: '74px', objectFit: 'contain', margin: '0 auto 6px auto', display: 'block' }}
-                        />
-                        <div style={{ fontFamily: "'Cinzel', Georgia, 'Times New Roman', serif", fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.8px', color: '#0f172a' }}>
-                          ENTERPRENEX SOLUTIONS PVT LTD
-                        </div>
-                        <div style={{ fontSize: '0.78rem', fontStyle: 'italic', color: '#475569', marginBottom: '8px' }}>
-                          www.enterprenexsolution.com
-                        </div>
-                        <div style={{ height: '2.5px', background: '#c28b38', width: '100%', marginBottom: '12px' }} />
-                      </div>
-
-                      {/* Date Row */}
-                      <div style={{ textAlign: 'right', fontWeight: 700, fontSize: '0.88rem', color: '#0f172a', marginBottom: '12px' }}>
-                        Date: {formattedDate}
-                      </div>
-
-                      {/* To Block */}
-                      <div style={{ fontSize: '0.88rem', lineHeight: '1.4', marginBottom: '14px', color: '#0f172a' }}>
-                        <strong>To,</strong><br />
-                        <strong>{offer.employeeName.toUpperCase()}</strong><br />
-                        <span style={{ color: '#334155' }}>{address}</span>
-                      </div>
-
-                      {/* Title */}
-                      <div style={{ textAlign: 'center', fontSize: '1.05rem', fontWeight: 800, letterSpacing: '0.5px', color: '#0f172a', textDecoration: 'underline', marginBottom: '14px' }}>
-                        OFFER LETTER FOR INTERNSHIP
-                      </div>
-
-                      {/* Salutation */}
-                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#0f172a', marginBottom: '10px' }}>
-                        Dear {offer.employeeName.toUpperCase()},
-                      </div>
-
-                      {/* Intro Paragraph */}
-                      <p style={{ margin: '0 0 14px 0', textAlign: 'justify', color: '#1f2937' }}>
-                        We are pleased to offer you the position of <strong>{offer.designation}</strong> at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your internship.
-                      </p>
-
-                      {/* Internship Details */}
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, letterSpacing: '0.4px', color: '#0f172a', marginBottom: '2px' }}>
-                        INTERNSHIP DETAILS
-                      </div>
-                      <div style={{ height: '1px', background: '#0f172a', width: '100%', marginBottom: '8px' }} />
-
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem', lineHeight: '1.5', marginBottom: '14px' }}>
-                        <tbody>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', width: '28%', padding: '2px 0' }}>Intern Name:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}><strong>{offer.employeeName.toUpperCase()}</strong></td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Intern ID:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{offer.employeeId || offer.offerLetterNo}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Position / Role:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{offer.designation}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Department:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{department}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Reporting To:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{reportingTo}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Place of Joining:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{placeOfJoining}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Work Mode:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{workMode}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Duration:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{durationText}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Start Date:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{startDate}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Working Hours:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{workingHours}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Working Days:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{workingDays}</td>
-                          </tr>
-                          <tr>
-                            <td style={{ fontWeight: 700, color: '#0f172a', padding: '2px 0' }}>Stipend:</td>
-                            <td style={{ color: '#1f2937', padding: '2px 0' }}>{stipendText}</td>
-                          </tr>
-                        </tbody>
-                      </table>
-
-                      {/* Terms & General Policies - Bullets 1 to 4 */}
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, letterSpacing: '0.4px', color: '#0f172a', marginBottom: '2px' }}>
-                        TERMS & GENERAL POLICIES
-                      </div>
-                      <div style={{ height: '1px', background: '#0f172a', width: '100%', marginBottom: '8px' }} />
-
-                      <ul style={{ paddingLeft: '1.25rem', margin: 0, fontSize: '0.83rem', lineHeight: '1.45', color: '#1f2937' }}>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          This {isInternship ? 'internship' : 'employment'} is for a fixed period of {durationText} from the date of joining and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          The {isInternship ? 'intern' : 'employee'} is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          The {isInternship ? 'intern' : 'employee'} shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          All work, content, code, designs, strategies, documents, and materials created during the {isInternship ? 'internship' : 'employment'} shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.
-                        </li>
-                      </ul>
+              {/* ════════ PAGE 1 ════════ */}
+              <div
+                className="offer-preview-sheet"
+                style={{
+                  width: '100%',
+                  maxWidth: '780px',
+                  background: '#ffffff',
+                  color: '#1a1a1a',
+                  padding: '2rem 2.75rem 1.75rem 2.75rem',
+                  boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
+                  borderRadius: '4px',
+                  fontFamily: "'Calibri', 'Carlito', Arial, sans-serif",
+                  fontSize: '0.92rem',
+                  lineHeight: '1.45',
+                  boxSizing: 'border-box',
+                  minHeight: '1050px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between'
+                }}
+              >
+                <div>
+                  {/* Page 1 Header */}
+                  <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+                    <img
+                      src="/images/logo.png"
+                      alt="Enterprenex Logo"
+                      style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block' }}
+                    />
+                    <div style={{ fontSize: '1.22rem', fontWeight: 700, letterSpacing: '0.4px', color: '#1b365d' }}>
+                      ENTERPRENEX SOLUTIONS PVT LTD
                     </div>
-
-                    {/* Page 1 Footer */}
-                    <div style={{ marginTop: '2rem', textAlign: 'center' }}>
-                      <div style={{ height: '2px', background: '#c28b38', width: '100%', marginBottom: '6px' }} />
-                      <div style={{ fontSize: '0.74rem', color: '#475569', lineHeight: '1.35' }}>
-                        enterprenexsolutionpvtltd@gmail.com &nbsp;|&nbsp; +91-9226860060<br />
-                        Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
-                      </div>
-                      <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '4px' }}>
-                        Page 1 of 2
-                      </div>
+                    <div style={{ fontSize: '0.8rem', color: '#475569', marginBottom: '6px' }}>
+                      www.enterprenexsolution.com
                     </div>
+                    <div style={{ height: '2px', background: '#b45309', width: '100%', marginBottom: '10px' }} />
                   </div>
 
-                  {/* ════════ PAGE 2 ════════ */}
-                  <div
-                    className="offer-preview-sheet"
-                    style={{
-                      width: '100%',
-                      maxWidth: '780px',
-                      background: '#ffffff',
-                      color: '#1a1a1a',
-                      padding: '2.5rem 3rem 2rem 3rem',
-                      boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
-                      borderRadius: '4px',
-                      fontFamily: "'Times New Roman', Times, serif",
-                      fontSize: '0.86rem',
-                      lineHeight: '1.45',
-                      boxSizing: 'border-box',
-                      minHeight: '1050px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      {/* Page 2 Header */}
-                      <div style={{ textAlign: 'center', marginBottom: '4px' }}>
-                        <img
-                          src="/images/enterprenex-logo.png"
-                          alt="Enterprenex Logo"
-                          style={{ width: '74px', height: '74px', objectFit: 'contain', margin: '0 auto 6px auto', display: 'block' }}
-                        />
-                        <div style={{ fontFamily: "'Cinzel', Georgia, 'Times New Roman', serif", fontSize: '1.25rem', fontWeight: 800, letterSpacing: '0.8px', color: '#0f172a' }}>
-                          ENTERPRENEX SOLUTIONS PVT LTD
-                        </div>
-                        <div style={{ fontSize: '0.78rem', fontStyle: 'italic', color: '#475569', marginBottom: '8px' }}>
-                          www.enterprenexsolution.com
-                        </div>
-                        <div style={{ height: '2.5px', background: '#c28b38', width: '100%', marginBottom: '14px' }} />
-                      </div>
+                  {/* Ref No. & Date Row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.92rem', color: '#1b365d', marginBottom: '14px' }}>
+                    <span>Ref No.: {f.refNo}</span>
+                    <span>Date: {f.formattedDate}</span>
+                  </div>
 
-                      {/* Terms & General Policies - Bullets 5 to 10 */}
-                      <ul style={{ paddingLeft: '1.25rem', margin: '0 0 16px 0', fontSize: '0.83rem', lineHeight: '1.45', color: '#1f2937' }}>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          The {isInternship ? 'intern' : 'employee'} shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the {isInternship ? 'internship' : 'employment'} period.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          The {isInternship ? 'intern' : 'employee'} shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          The {isInternship ? 'intern' : 'employee'} is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          This {isInternship ? 'internship' : 'employment'} does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          Either party (the Company or the {isInternship ? 'Intern' : 'Employee'}) may terminate this {isInternship ? 'internship' : 'employment'} by providing 10 (ten) days' written notice to the other party.
-                        </li>
-                        <li style={{ marginBottom: '4px', textAlign: 'justify' }}>
-                          In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the {isInternship ? 'internship' : 'employment'} without prior notice.
-                        </li>
-                      </ul>
+                  {/* Title */}
+                  <div style={{ textAlign: 'center', fontSize: '1.1rem', fontWeight: 700, letterSpacing: '0.4px', color: '#1b365d', textDecoration: 'underline', marginBottom: '14px' }}>
+                    {f.isInternship ? 'OFFER LETTER FOR INTERNSHIP' : 'OFFER LETTER FOR EMPLOYMENT'}
+                  </div>
 
-                      {/* On Successful Completion */}
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, letterSpacing: '0.4px', color: '#0f172a', marginBottom: '2px' }}>
-                        ON SUCCESSFUL COMPLETION
-                      </div>
-                      <div style={{ height: '1px', background: '#0f172a', width: '100%', marginBottom: '8px' }} />
-                      <p style={{ margin: '0 0 14px 0', textAlign: 'justify', color: '#1f2937', fontSize: '0.84rem' }}>
-                        Upon successful completion of the {isInternship ? 'internship' : 'probation'} period and satisfactory performance, the {isInternship ? 'intern' : 'employee'} shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.
-                      </p>
+                  {/* To Block */}
+                  <div style={{ fontSize: '0.92rem', fontWeight: 700, lineHeight: '1.4', marginBottom: '14px', color: '#0f172a' }}>
+                    <div>To,</div>
+                    <div>{f.candidateName},</div>
+                    {f.addressLines.map((ln, idx) => (
+                      <div key={idx}>{ln}</div>
+                    ))}
+                    {f.candidateEmail && (
+                      <div style={{ color: '#1d4ed8', textDecoration: 'underline' }}>{f.candidateEmail}</div>
+                    )}
+                    {f.candidatePhone && <div>{f.candidatePhone}</div>}
+                  </div>
 
-                      {/* Acceptance Section */}
-                      <div style={{ fontSize: '0.94rem', fontWeight: 800, letterSpacing: '0.4px', color: '#0f172a', textDecoration: 'underline', marginBottom: '6px' }}>
-                        ACCEPTANCE
-                      </div>
-                      <p style={{ margin: '0 0 8px 0', color: '#1f2937', fontSize: '0.84rem' }}>
-                        Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the {isInternship ? 'internship' : 'employment'} offer.
-                      </p>
-                      <p style={{ margin: '0 0 18px 0', color: '#1f2937', fontSize: '0.84rem' }}>
-                        We look forward to having you on board and wish you a great learning experience at Enterprenex Solutions Pvt Ltd.
-                      </p>
+                  {/* Salutation */}
+                  <div style={{ fontWeight: 700, fontSize: '0.94rem', color: '#0f172a', marginBottom: '8px' }}>
+                    <span style={{ color: '#1b365d' }}>Dear</span> {f.candidateName},
+                  </div>
 
-                      {/* Signatory Block */}
-                      <div style={{ margin: '16px 0 24px 0', fontSize: '0.88rem', lineHeight: '1.35' }}>
-                        <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: '4px' }}>
-                          For Enterprenex Solutions Pvt Ltd,
-                        </div>
-                        <div style={{ height: '46px', margin: '4px 0' }}>
-                          <img
-                            src="/images/rohit-signature.png"
-                            alt="Signature"
-                            style={{ height: '44px', objectFit: 'contain' }}
-                          />
-                        </div>
-                        <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0f172a' }}>
-                          Managing Director
-                        </div>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#334155' }}>
-                          Operations Officer
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: '#475569' }}>
-                          HR Team, Enterprenex Solutions Pvt Ltd
-                        </div>
-                      </div>
+                  {/* Intro Paragraph */}
+                  <p style={{ margin: '0 0 14px 0', textAlign: 'justify', color: '#1f2937' }}>
+                    We are pleased to offer you the position of {enrichedOffer.designation} at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your {roleWord}.
+                  </p>
 
-                      {/* Candidate Acceptance Form */}
-                      <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                        Acceptance by Intern
-                      </div>
-                      <div style={{ fontSize: '0.85rem', lineHeight: '2.1', color: '#0f172a' }}>
-                        <div>Signature: ______________________________</div>
-                        <div>Name: ______________________________</div>
-                        <div>Date: ______________________________</div>
-                      </div>
-                    </div>
+                  {/* Details Section */}
+                  <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1b365d', marginBottom: '2px' }}>
+                    {f.isInternship ? 'INTERNSHIP DETAILS' : 'EMPLOYMENT DETAILS'}
+                  </div>
+                  <div style={{ height: '1.5px', background: '#1b365d', width: '100%', marginBottom: '10px' }} />
 
-                    {/* Page 2 Footer */}
-                    <div style={{ marginTop: '2rem', textAlign: 'center' }}>
-                      <div style={{ height: '2px', background: '#c28b38', width: '100%', marginBottom: '6px' }} />
-                      <div style={{ fontSize: '0.74rem', color: '#475569', lineHeight: '1.35' }}>
-                        enterprenexsolutionpvtltd@gmail.com &nbsp;|&nbsp; +91-9226860060<br />
-                        Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
-                      </div>
-                      <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '4px' }}>
-                        Page 2 of 2
-                      </div>
-                    </div>
+                  <div style={{ fontSize: '0.9rem', lineHeight: '1.55', marginBottom: '14px', color: '#1f2937' }}>
+                    <div><strong style={{ color: '#0f172a' }}>{f.isInternship ? 'Intern Name:' : 'Candidate Name:'}</strong> <strong>{f.candidateName}</strong></div>
+                    <div><strong style={{ color: '#0f172a' }}>{f.isInternship ? 'Intern id:' : 'Employee ID:'}</strong> {f.internId}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Position / Role:</strong> {enrichedOffer.designation}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Department:</strong> {f.department}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Reporting To:</strong> {f.reportingTo}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Place of Joining:</strong> {f.placeOfJoining}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Work Mode:</strong> {f.workMode}</div>
+                    <div><strong style={{ color: '#0f172a' }}>{f.isInternship ? 'Duration:' : 'Probation Period:'}</strong> {f.durationText}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Start Date:</strong> {f.startDate}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Working Hours:</strong> {f.workingHours}</div>
+                    <div><strong style={{ color: '#0f172a' }}>Working Days:</strong> {f.workingDays}</div>
+                    <div><strong style={{ color: '#0f172a' }}>{f.isInternship ? 'Stipend:' : 'Compensation:'}</strong> {f.stipendText}</div>
+                  </div>
+
+                  {/* Terms & General Policies - Bullets 1 to 4 */}
+                  <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1b365d', marginBottom: '2px' }}>
+                    TERMS & GENERAL POLICIES
+                  </div>
+                  <div style={{ height: '1.5px', background: '#1b365d', width: '100%', marginBottom: '8px' }} />
+
+                  <ul style={{ paddingLeft: '1.25rem', margin: 0, fontSize: '0.88rem', lineHeight: '1.45', color: '#1f2937' }}>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      This {roleWord} is for a fixed period of {f.durationClause} and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      The {personWord} is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      The {personWord} shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      All work, content, code, designs, strategies, documents, and materials created during the {roleWord} shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Page 1 Footer */}
+                <div style={{ marginTop: '1.5rem', textAlign: 'center' }}>
+                  <div style={{ height: '1.8px', background: '#b45309', width: '100%', marginBottom: '6px' }} />
+                  <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.35' }}>
+                    enterprenexsolutionpvtltd@gmail.com &nbsp;|&nbsp; +91-9226860060<br />
+                    Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
                   </div>
                 </div>
-              );
-            })()}
+              </div>
+
+              {/* ════════ PAGE 2 ════════ */}
+              <div
+                className="offer-preview-sheet"
+                style={{
+                  width: '100%',
+                  maxWidth: '780px',
+                  background: '#ffffff',
+                  color: '#1a1a1a',
+                  padding: '2rem 2.75rem 1.75rem 2.75rem',
+                  boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
+                  borderRadius: '4px',
+                  fontFamily: "'Calibri', 'Carlito', Arial, sans-serif",
+                  fontSize: '0.92rem',
+                  lineHeight: '1.45',
+                  boxSizing: 'border-box',
+                  minHeight: '1050px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between'
+                }}
+              >
+                <div>
+                  {/* Page 2 Header */}
+                  <div style={{ textAlign: 'center', marginBottom: '10px' }}>
+                    <img
+                      src="/images/logo.png"
+                      alt="Enterprenex Logo"
+                      style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block' }}
+                    />
+                    <div style={{ fontSize: '1.22rem', fontWeight: 700, letterSpacing: '0.4px', color: '#1b365d' }}>
+                      ENTERPRENEX SOLUTIONS PVT LTD
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#475569', marginBottom: '6px' }}>
+                      www.enterprenexsolution.com
+                    </div>
+                    <div style={{ height: '2px', background: '#b45309', width: '100%', marginBottom: '14px' }} />
+                  </div>
+
+                  {/* Terms & General Policies - Bullets 5 to 10 */}
+                  <ul style={{ paddingLeft: '1.25rem', margin: '0 0 16px 0', fontSize: '0.88rem', lineHeight: '1.45', color: '#1f2937' }}>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      The {personWord} shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the {roleWord} period.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      The {personWord} shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      The {personWord} is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      This {roleWord} does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      Either party (the Company or the {f.isInternship ? 'Intern' : 'Employee'}) may terminate this {roleWord} by providing 10 (ten) days' written notice to the other party.
+                    </li>
+                    <li style={{ marginBottom: '5px', textAlign: 'justify' }}>
+                      In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the {roleWord} without prior notice.
+                    </li>
+                  </ul>
+
+                  {/* On Successful Completion */}
+                  <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1b365d', marginBottom: '2px' }}>
+                    ON SUCCESSFUL COMPLETION
+                  </div>
+                  <div style={{ height: '1.5px', background: '#1b365d', width: '100%', marginBottom: '8px' }} />
+                  <p style={{ margin: '0 0 14px 0', textAlign: 'justify', color: '#1f2937', fontSize: '0.9rem' }}>
+                    Upon successful completion of the {f.isInternship ? 'internship' : 'probation'} period and satisfactory performance, the {personWord} shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.
+                  </p>
+
+                  {/* Acceptance Section */}
+                  <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1b365d', marginBottom: '2px' }}>
+                    ACCEPTANCE
+                  </div>
+                  <div style={{ height: '1.5px', background: '#1b365d', width: '100%', marginBottom: '8px' }} />
+                  <p style={{ margin: '0 0 8px 0', color: '#1f2937', fontSize: '0.9rem' }}>
+                    Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the {roleWord} offer.
+                  </p>
+                  <p style={{ margin: '0 0 16px 0', color: '#1f2937', fontSize: '0.9rem' }}>
+                    We look forward to having you on board and wish you a great learning experience at Enterprenex Solutions Pvt Ltd.
+                  </p>
+
+                  {/* Signatory Block + Circular Stamp */}
+                  <div style={{ margin: '14px 0 18px 0', fontSize: '0.9rem', lineHeight: '1.4' }}>
+                    <div style={{ fontWeight: 700, color: '#1b365d', marginBottom: '6px' }}>
+                      For Enterprenex Solutions Pvt Ltd,
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '80px', margin: '8px 0', minHeight: '88px' }}>
+                      <img
+                        src="/images/rohit-signature.png"
+                        alt="Signature"
+                        style={{ height: '48px', objectFit: 'contain' }}
+                      />
+                      <span dangerouslySetInnerHTML={{ __html: getCompanySealSvg(88) }} />
+                    </div>
+                    <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#1b365d' }}>
+                      {f.signatoryName}
+                    </div>
+                    <div style={{ fontSize: '0.88rem', color: '#1f2937' }}>
+                      {f.signatoryRole}
+                    </div>
+                    <div style={{ fontSize: '0.88rem', color: '#1f2937' }}>
+                      {f.signatoryCompany}
+                    </div>
+                  </div>
+
+                  {/* Divider Above Candidate Acceptance */}
+                  <div style={{ height: '1.5px', background: '#1b365d', width: '100%', margin: '14px 0 16px 0' }} />
+
+                  {/* Candidate Acceptance Form */}
+                  <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#1b365d', marginBottom: '10px' }}>
+                    {f.isInternship ? 'Acceptance by Intern' : 'Acceptance by Candidate'}
+                  </div>
+                  <div style={{ fontSize: '0.9rem', lineHeight: '2.1', color: '#0f172a' }}>
+                    <div>Signature: _________________________</div>
+                    <div>Name: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_________________________</div>
+                    <div>Date: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_________________________</div>
+                  </div>
+                </div>
+
+                {/* Page 2 Footer */}
+                <div style={{ marginTop: '1.5rem', textAlign: 'center' }}>
+                  <div style={{ height: '1.8px', background: '#b45309', width: '100%', marginBottom: '6px' }} />
+                  <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.35' }}>
+                    enterprenexsolutionpvtltd@gmail.com &nbsp;|&nbsp; +91-9226860060<br />
+                    Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

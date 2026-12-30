@@ -34,8 +34,10 @@ export const AdminLoginPage: React.FC = () => {
         const data = await res.json();
         if (data.token) {
           localStorage.setItem('ewms_token', data.token);
+          localStorage.setItem('ewms_auth_token', data.token);
         }
         const userObj = data.user;
+        const mustChange = Boolean(data.mustChangePassword || userObj?.mustChangePassword);
         const authenticatedUser: AdminUser = {
           id: userObj.id,
           name: userObj.name,
@@ -45,12 +47,13 @@ export const AdminLoginPage: React.FC = () => {
           department: userObj.department || 'General',
           status: 'Active',
           lastLogin: 'Just now',
-          phone: '+91-9226860060',
-          employeeId: userObj.employeeId
+          phone: userObj.phone || '',
+          employeeId: userObj.employeeId,
+          mustChangePassword: mustChange
         };
         login(authenticatedUser);
         setIsLoading(false);
-        navigate('/admin');
+        navigate(mustChange ? '/create-new-password' : '/admin');
         return;
       }
 

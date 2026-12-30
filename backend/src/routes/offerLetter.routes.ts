@@ -171,7 +171,20 @@ router.get('/:id/pdf', authenticateToken, async (req: AuthRequest, res: Response
       return;
     }
 
-    const pdfBuffer = await generateOfferLetterPdf(offer);
+    const matchedEmp = await prisma.employee.findFirst({
+      where: {
+        OR: [
+          ...(offer.employeeId ? [{ employeeId: offer.employeeId }] : []),
+          ...(offer.employeeEmail ? [{ email: offer.employeeEmail }] : [])
+        ]
+      },
+      select: { phone: true }
+    });
+
+    const pdfBuffer = await generateOfferLetterPdf({
+      ...offer,
+      candidatePhone: matchedEmp?.phone || null
+    });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Enterprenex_Offer_Letter_${offer.offerLetterNo}.pdf"`);
     res.send(pdfBuffer);

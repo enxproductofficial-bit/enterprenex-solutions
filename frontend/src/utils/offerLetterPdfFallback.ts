@@ -31,76 +31,230 @@ function wrapCanvasText(
   return lines;
 }
 
+export function formatOfferDateDDMMYYYY(raw?: string | Date | null): string {
+  const parsed = raw ? new Date(raw) : new Date();
+  const dObj = isNaN(parsed.getTime()) ? new Date() : parsed;
+  const dd = String(dObj.getDate()).padStart(2, '0');
+  const mm = String(dObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dObj.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+export function formatJoiningDateDashed(raw?: string | null): string {
+  if (!raw) {
+    const today = new Date();
+    return `${String(today.getDate()).padStart(2, '0')}-${today.toLocaleString('en-US', { month: 'short' })}-${today.getFullYear()}`;
+  }
+  const trimmed = raw.trim();
+  if (/^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^\d{1,2}[A-Za-z]{3}\d{4}$/.test(trimmed)) {
+    return trimmed.replace(/^(\d{1,2})([A-Za-z]{3})(\d{4})$/, '$1-$2-$3');
+  }
+  const parsed = new Date(trimmed);
+  if (!isNaN(parsed.getTime())) {
+    return `${String(parsed.getDate()).padStart(2, '0')}-${parsed.toLocaleString('en-US', { month: 'short' })}-${parsed.getFullYear()}`;
+  }
+  return trimmed;
+}
+
+export interface ResolvedOfferFields {
+  isInternship: boolean;
+  refNo: string;
+  formattedDate: string;
+  candidateName: string;
+  addressLines: string[];
+  candidateEmail: string;
+  candidatePhone: string;
+  department: string;
+  reportingTo: string;
+  placeOfJoining: string;
+  workMode: string;
+  durationText: string;
+  durationClause: string;
+  startDate: string;
+  workingHours: string;
+  workingDays: string;
+  stipendText: string;
+  internId: string;
+  signatoryName: string;
+  signatoryRole: string;
+  signatoryCompany: string;
+}
+
+export function resolveOfferFields(offer: OfferLetter): ResolvedOfferFields {
+  const empType = (offer.employmentType || '').toLowerCase();
+  const desig = (offer.designation || '').toLowerCase();
+  const isInternship = !empType || empType.includes('intern') || desig.includes('intern');
+
+  const rawDept = offer.department && offer.department !== 'Engineering' ? offer.department : 'IT';
+  const department = rawDept.toLowerCase().includes('department') ? rawDept : `${rawDept} Department`;
+
+  const rawAddr = offer.candidateAddress || 'Chhatrapati Sambhajinagar, Maharashtra, India';
+  const addressParts = rawAddr
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const addressLines =
+    addressParts.length >= 3
+      ? [`${addressParts[0]},`, `${addressParts.slice(1).join(', ')}.`.replace(/\.\.$/, '.')]
+      : [rawAddr];
+
+  const stipendText =
+    offer.salaryMonthly && offer.salaryMonthly > 0
+      ? `Rs. ${Number(offer.salaryMonthly).toLocaleString('en-IN')} / month`
+      : isInternship
+        ? 'This is an unpaid internship. No monetary compensation shall be provided for the duration of the internship.'
+        : 'As per approved compensation annexure.';
+
+  const durationText = offer.probationPeriod || '3 (Three) Months from the Date of Joining';
+  const durLower = durationText.trim().toLowerCase();
+  const durationClause = durLower.includes('from the date of joining')
+    ? durLower
+    : `${durLower} from the date of joining`;
+
+  return {
+    isInternship,
+    refNo: offer.offerLetterNo || 'ES/TL/2026/001',
+    formattedDate: formatOfferDateDDMMYYYY(offer.createdAt),
+    candidateName: offer.employeeName || 'Candidate',
+    addressLines,
+    candidateEmail: offer.employeeEmail || '',
+    candidatePhone: offer.candidatePhone || '',
+    department,
+    reportingTo: offer.reportingManager || 'Managing Director',
+    placeOfJoining: offer.placeOfJoining || 'Waluj, Chh. Sambhajinagar',
+    workMode: offer.workMode || 'Online mode',
+    durationText,
+    durationClause,
+    startDate: formatJoiningDateDashed(offer.joiningDate),
+    workingHours: offer.workingHours || '4 to 6 hours per day, as assigned by the Reporting Manager',
+    workingDays: offer.workingDays || 'Mon-Sat',
+    stipendText,
+    internId: offer.employeeId || offer.offerLetterNo,
+    signatoryName: offer.signatoryName || 'Managing Director',
+    signatoryRole: offer.signatoryRole ? `${offer.signatoryRole.replace(/,+$/, '')},` : 'HR Manager,',
+    signatoryCompany: 'Enterprenex Solutions Pvt Ltd'
+  };
+}
+
+export function getCompanySealSvg(sizePx = 88): string {
+  return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg" aria-label="Authorised Signatory Seal">
+    <defs>
+      <path id="enxSealTop" d="M 22,70 A 48,48 0 1,1 118,70" />
+      <path id="enxSealBot" d="M 16,70 A 54,54 0 0,0 124,70" />
+    </defs>
+    <circle cx="70" cy="70" r="64" fill="none" stroke="#1e3a6d" stroke-width="2.2" />
+    <circle cx="70" cy="70" r="60" fill="none" stroke="#1e3a6d" stroke-width="0.9" />
+    <circle cx="70" cy="70" r="35" fill="none" stroke="#1e3a6d" stroke-width="1.3" />
+    <text fill="#1e3a6d" font-size="6.4" font-weight="700" font-family="Arial, sans-serif" letter-spacing="0.3">
+      <textPath href="#enxSealTop" startOffset="50%" text-anchor="middle">ENTERPRENEX SOLUTIONS PVT LTD</textPath>
+    </text>
+    <text fill="#1e3a6d" font-size="6.6" font-weight="700" font-family="Arial, sans-serif" letter-spacing="0.6">
+      <textPath href="#enxSealBot" startOffset="50%" text-anchor="middle">CHH. SAMBHAJINAGAR</textPath>
+    </text>
+    <text x="70" y="67" text-anchor="middle" fill="#1e3a6d" font-size="10.5" font-weight="700" font-family="Arial, sans-serif">Authorised</text>
+    <text x="70" y="80" text-anchor="middle" fill="#1e3a6d" font-size="10.5" font-weight="700" font-family="Arial, sans-serif">Signatory</text>
+  </svg>`;
+}
+
+function drawCompanySealOnCanvas(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+  ctx.save();
+  ctx.strokeStyle = '#1e3a6d';
+  ctx.fillStyle = '#1e3a6d';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const drawArcText = (str: string, radius: number, startAngle: number, stepSign: number) => {
+    ctx.font = 'bold 11px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const totalAngle = (str.length - 1) * 0.145;
+    let angle = startAngle - (stepSign * totalAngle) / 2;
+    for (let i = 0; i < str.length; i++) {
+      ctx.save();
+      ctx.translate(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+      ctx.rotate(angle + (stepSign > 0 ? Math.PI / 2 : -Math.PI / 2));
+      ctx.fillText(str[i], 0, 0);
+      ctx.restore();
+      angle += stepSign * 0.145;
+    }
+  };
+
+  drawArcText('ENTERPRENEX SOLUTIONS PVT LTD', r - 16, -Math.PI / 2, 1);
+  drawArcText('CHH. SAMBHAJINAGAR', r - 16, Math.PI / 2, -1);
+
+  ctx.font = 'bold 14px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Authorised', cx, cy - 8);
+  ctx.fillText('Signatory', cx, cy + 10);
+  ctx.restore();
+}
+
 function drawOfferHeader(
   ctx: CanvasRenderingContext2D,
   pageWidth: number,
   marginX: number,
   logo: HTMLImageElement | null
 ): number {
-  let y = 62;
+  let y = 52;
   if (logo) {
-    const logoSize = 96;
+    const logoSize = 90;
     ctx.drawImage(logo, (pageWidth - logoSize) / 2, y, logoSize, logoSize);
     y += logoSize + 14;
   }
 
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 28px Georgia, "Times New Roman", serif';
+  ctx.fillStyle = '#1b365d';
+  ctx.font = 'bold 28px Calibri, Carlito, Georgia, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('ENTERPRENEX SOLUTIONS PVT LTD', pageWidth / 2, y);
   y += 22;
 
   ctx.fillStyle = '#475569';
-  ctx.font = 'italic 16px "Times New Roman", Times, serif';
+  ctx.font = 'italic 16px Calibri, Carlito, Arial, sans-serif';
   ctx.fillText('www.enterprenexsolution.com', pageWidth / 2, y);
   y += 16;
 
-  ctx.fillStyle = '#c28b38';
-  ctx.fillRect(marginX, y, pageWidth - marginX * 2, 4);
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(marginX, y, pageWidth - marginX * 2, 3.5);
   ctx.textAlign = 'left';
-  return y + 26;
+  return y + 28;
 }
 
 function drawOfferFooter(
   ctx: CanvasRenderingContext2D,
   pageWidth: number,
   pageHeight: number,
-  marginX: number,
-  pageNumber: number
+  marginX: number
 ): void {
-  const barY = pageHeight - 110;
-  ctx.fillStyle = '#c28b38';
+  const barY = pageHeight - 96;
+  ctx.fillStyle = '#b45309';
   ctx.fillRect(marginX, barY, pageWidth - marginX * 2, 3);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#475569';
-  ctx.font = '14px "Times New Roman", Times, serif';
+  ctx.fillStyle = '#334155';
+  ctx.font = '14px Calibri, Carlito, Arial, sans-serif';
   ctx.fillText('enterprenexsolutionpvtltd@gmail.com  |  +91-9226860060', pageWidth / 2, barY + 24);
   ctx.fillText(
     'Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136',
     pageWidth / 2,
-    barY + 44
+    barY + 46
   );
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '13px "Times New Roman", Times, serif';
-  ctx.fillText(`Page ${pageNumber} of 2`, pageWidth / 2, barY + 68);
   ctx.textAlign = 'left';
-}
-
-function formatJoiningDate(raw?: string | null): string {
-  if (!raw) {
-    const today = new Date();
-    return `${String(today.getDate()).padStart(2, '0')}${today.toLocaleString('en-US', { month: 'short' })}${today.getFullYear()}`;
-  }
-  if (/^\d{1,2}[A-Za-z]{3}\d{4}$/.test(raw.trim())) {
-    return raw.trim();
-  }
-  const parsed = new Date(raw);
-  if (!isNaN(parsed.getTime())) {
-    return `${String(parsed.getDate()).padStart(2, '0')}${parsed.toLocaleString('en-US', { month: 'short' })}${parsed.getFullYear()}`;
-  }
-  return raw;
 }
 
 function drawBulletList(
@@ -112,15 +266,15 @@ function drawBulletList(
 ): number {
   let y = startY;
   ctx.fillStyle = '#1f2937';
-  ctx.font = '16px "Times New Roman", Times, serif';
+  ctx.font = '16.5px Calibri, Carlito, Arial, sans-serif';
   for (const item of bullets) {
-    ctx.fillText('•', marginX + 8, y);
-    const lines = wrapCanvasText(ctx, item, contentWidth - 28);
+    ctx.fillText('•', marginX + 12, y);
+    const lines = wrapCanvasText(ctx, item, contentWidth - 36);
     for (const ln of lines) {
-      ctx.fillText(ln, marginX + 26, y);
-      y += 22;
+      ctx.fillText(ln, marginX + 32, y);
+      y += 23;
     }
-    y += 6;
+    y += 7;
   }
   return y;
 }
@@ -135,9 +289,6 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-/**
- * Packages JPEG canvas snapshots into a valid multi-page A4 PDF 1.4 Blob without external libraries.
- */
 function buildPdfFromJpegPages(pages: Array<{ bytes: Uint8Array; width: number; height: number }>): Blob {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
@@ -155,13 +306,6 @@ function buildPdfFromJpegPages(pages: Array<{ bytes: Uint8Array; width: number; 
   };
 
   pushStr('%PDF-1.4\n');
-
-  // Object numbering:
-  // 1: Catalog, 2: Pages
-  // Per page i (0-based):
-  //   pageObj = 3 + i*3
-  //   imgObj  = 4 + i*3
-  //   contObj = 5 + i*3
   const pageRefs = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
 
   offsets[1] = offset;
@@ -211,32 +355,9 @@ function buildPdfFromJpegPages(pages: Array<{ bytes: Uint8Array; width: number; 
   return new Blob(blobParts, { type: 'application/pdf' });
 }
 
-function resolveOfferFields(offer: OfferLetter) {
-  const dateObj = new Date(offer.createdAt);
-  const formattedDate = isNaN(dateObj.getTime())
-    ? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    : `${dateObj.getDate()} ${dateObj.toLocaleString('en-US', { month: 'short' })} ${dateObj.getFullYear()}`;
-
-  return {
-    formattedDate,
-    department: offer.department && offer.department !== 'Engineering' ? offer.department : 'IT',
-    reportingTo: offer.reportingManager || 'Managing Director',
-    placeOfJoining: offer.placeOfJoining || 'chh sambhajinagar,Maharashtra,india',
-    workMode: offer.workMode || 'online',
-    durationText: offer.probationPeriod || '3 (Three) Months from the Date of Joining',
-    startDate: formatJoiningDate(offer.joiningDate),
-    workingHours: offer.workingHours || '4 to 6 hours per day, as assigned by the Reporting Manager',
-    workingDays: offer.workingDays || 'Monday - saturday',
-    address: offer.candidateAddress || 'Burdwan, West Bengal',
-    stipendText: 'This is an unpaid internship. No monetary compensation shall be provided for the duration of the internship.',
-    empUpper: (offer.employeeName || 'Candidate').toUpperCase(),
-    internId: offer.employeeId || offer.offerLetterNo
-  };
-}
-
 export async function generateClientOfferLetterPdf(offer: OfferLetter): Promise<Blob> {
   const [logo, signature] = await Promise.all([
-    loadImageSafe('/images/enterprenex-logo.png'),
+    loadImageSafe('/images/logo.png'),
     loadImageSafe('/images/rohit-signature.png')
   ]);
 
@@ -244,24 +365,11 @@ export async function generateClientOfferLetterPdf(offer: OfferLetter): Promise<
   const pageHeight = 1754;
   const marginX = 96;
   const contentWidth = pageWidth - marginX * 2;
+  const f = resolveOfferFields(offer);
+  const roleWord = f.isInternship ? 'internship' : 'employment';
+  const personWord = f.isInternship ? 'intern' : 'employee';
 
-  const {
-    formattedDate,
-    department,
-    reportingTo,
-    placeOfJoining,
-    workMode,
-    durationText,
-    startDate,
-    workingHours,
-    workingDays,
-    address,
-    stipendText,
-    empUpper,
-    internId
-  } = resolveOfferFields(offer);
-
-  // ── Render Page 1 ──
+  // ── Page 1 ──
   const canvas1 = document.createElement('canvas');
   canvas1.width = pageWidth;
   canvas1.height = pageHeight;
@@ -271,106 +379,149 @@ export async function generateClientOfferLetterPdf(offer: OfferLetter): Promise<
 
   let y = drawOfferHeader(ctx1, pageWidth, marginX, logo);
 
-  ctx1.fillStyle = '#0f172a';
-  ctx1.font = 'bold 17px "Times New Roman", Times, serif';
+  ctx1.fillStyle = '#1b365d';
+  ctx1.font = 'bold 18px Calibri, Carlito, Arial, sans-serif';
+  ctx1.fillText(`Ref No.: ${f.refNo}`, marginX, y);
   ctx1.textAlign = 'right';
-  ctx1.fillText(`Date: ${formattedDate}`, pageWidth - marginX, y);
+  ctx1.fillText(`Date: ${f.formattedDate}`, pageWidth - marginX, y);
   ctx1.textAlign = 'left';
-  y += 28;
+  y += 42;
 
-  ctx1.fillText('To,', marginX, y);
-  y += 22;
-  ctx1.fillText(empUpper, marginX, y);
-  y += 22;
-  ctx1.fillStyle = '#334155';
-  ctx1.font = '16px "Times New Roman", Times, serif';
-  ctx1.fillText(address, marginX, y);
-  y += 38;
+  const headingTitle = f.isInternship ? 'OFFER LETTER FOR INTERNSHIP' : 'OFFER LETTER FOR EMPLOYMENT';
+  ctx1.fillStyle = '#1b365d';
+  ctx1.font = 'bold 21px Calibri, Carlito, Arial, sans-serif';
+  ctx1.textAlign = 'center';
+  ctx1.fillText(headingTitle, pageWidth / 2, y);
+  const titleW = ctx1.measureText(headingTitle).width;
+  ctx1.fillRect((pageWidth - titleW) / 2, y + 4, titleW, 1.8);
+  ctx1.textAlign = 'left';
+  y += 42;
 
   ctx1.fillStyle = '#0f172a';
-  ctx1.font = 'bold 21px "Times New Roman", Times, serif';
-  ctx1.textAlign = 'center';
-  ctx1.fillText('OFFER LETTER FOR INTERNSHIP', pageWidth / 2, y);
-  const titleW = ctx1.measureText('OFFER LETTER FOR INTERNSHIP').width;
-  ctx1.fillRect((pageWidth - titleW) / 2, y + 4, titleW, 1.5);
-  ctx1.textAlign = 'left';
-  y += 38;
+  ctx1.font = 'bold 17.5px Calibri, Carlito, Arial, sans-serif';
+  ctx1.fillText('To,', marginX, y);
+  y += 24;
+  ctx1.fillText(`${f.candidateName},`, marginX, y);
+  y += 24;
+  for (const addrLn of f.addressLines) {
+    ctx1.fillText(addrLn, marginX, y);
+    y += 23;
+  }
+  if (f.candidateEmail) {
+    ctx1.fillStyle = '#1d4ed8';
+    ctx1.font = 'bold 17px Calibri, Carlito, Arial, sans-serif';
+    ctx1.fillText(f.candidateEmail, marginX, y);
+    const emW = ctx1.measureText(f.candidateEmail).width;
+    ctx1.fillRect(marginX, y + 3, emW, 1.2);
+    y += 23;
+  }
+  if (f.candidatePhone) {
+    ctx1.fillStyle = '#0f172a';
+    ctx1.font = 'bold 17px Calibri, Carlito, Arial, sans-serif';
+    ctx1.fillText(f.candidatePhone, marginX, y);
+    y += 24;
+  }
+  y += 14;
 
-  ctx1.font = 'bold 17px "Times New Roman", Times, serif';
-  ctx1.fillText(`Dear ${empUpper},`, marginX, y);
+  ctx1.fillStyle = '#1b365d';
+  ctx1.font = 'bold 18px Calibri, Carlito, Arial, sans-serif';
+  const dearPrefix = 'Dear ';
+  ctx1.fillText(dearPrefix, marginX, y);
+  const dearW = ctx1.measureText(dearPrefix).width;
+  ctx1.fillStyle = '#0f172a';
+  ctx1.fillText(`${f.candidateName},`, marginX + dearW, y);
   y += 28;
 
   ctx1.fillStyle = '#1f2937';
-  ctx1.font = '16.5px "Times New Roman", Times, serif';
-  const intro = `We are pleased to offer you the position of ${offer.designation} at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your internship.`;
+  ctx1.font = '17px Calibri, Carlito, Arial, sans-serif';
+  const intro = `We are pleased to offer you the position of ${offer.designation} at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your ${roleWord}.`;
   for (const ln of wrapCanvasText(ctx1, intro, contentWidth)) {
     ctx1.fillText(ln, marginX, y);
     y += 24;
   }
-  y += 16;
+  y += 20;
 
-  ctx1.fillStyle = '#0f172a';
-  ctx1.font = 'bold 18px "Times New Roman", Times, serif';
-  ctx1.fillText('INTERNSHIP DETAILS', marginX, y);
-  y += 6;
-  ctx1.fillRect(marginX, y, contentWidth, 1.5);
-  y += 26;
+  ctx1.fillStyle = '#1b365d';
+  ctx1.font = 'bold 19px Calibri, Carlito, Arial, sans-serif';
+  ctx1.fillText(f.isInternship ? 'INTERNSHIP DETAILS' : 'EMPLOYMENT DETAILS', marginX, y);
+  y += 8;
+  ctx1.fillRect(marginX, y, contentWidth, 2);
+  y += 28;
 
   const details: Array<[string, string]> = [
-    ['Intern Name:', empUpper],
-    ['Intern ID:', internId],
+    [f.isInternship ? 'Intern Name:' : 'Candidate Name:', f.candidateName],
+    [f.isInternship ? 'Intern id:' : 'Employee ID:', f.internId],
     ['Position / Role:', offer.designation],
-    ['Department:', department],
-    ['Reporting To:', reportingTo],
-    ['Place of Joining:', placeOfJoining],
-    ['Work Mode:', workMode],
-    ['Duration:', durationText],
-    ['Start Date:', startDate],
-    ['Working Hours:', workingHours],
-    ['Working Days:', workingDays],
-    ['Stipend:', stipendText]
+    ['Department:', f.department],
+    ['Reporting To:', f.reportingTo],
+    ['Place of Joining:', f.placeOfJoining],
+    ['Work Mode:', f.workMode],
+    [f.isInternship ? 'Duration:' : 'Probation Period:', f.durationText],
+    ['Start Date:', f.startDate],
+    ['Working Hours:', f.workingHours],
+    ['Working Days:', f.workingDays],
+    [f.isInternship ? 'Stipend:' : 'Compensation:', f.stipendText]
   ];
 
-  const labelColW = 285;
   for (const [lbl, val] of details) {
     ctx1.fillStyle = '#0f172a';
-    ctx1.font = 'bold 16.5px "Times New Roman", Times, serif';
+    ctx1.font = 'bold 17px Calibri, Carlito, Arial, sans-serif';
     ctx1.fillText(lbl, marginX, y);
+    const lblW = ctx1.measureText(lbl + ' ').width;
 
     ctx1.fillStyle = '#1f2937';
-    ctx1.font = lbl === 'Intern Name:' ? 'bold 16.5px "Times New Roman", Times, serif' : '16.5px "Times New Roman", Times, serif';
-    const valLines = wrapCanvasText(ctx1, val, contentWidth - labelColW);
-    for (const ln of valLines) {
-      ctx1.fillText(ln, marginX + labelColW, y);
-      y += 24;
+    ctx1.font = lbl.startsWith('Intern Name') || lbl.startsWith('Candidate Name')
+      ? 'bold 17px Calibri, Carlito, Arial, sans-serif'
+      : '17px Calibri, Carlito, Arial, sans-serif';
+
+    const firstMaxW = contentWidth - lblW;
+    const words = String(val || '').trim().split(/\s+/);
+    let firstLine = '';
+    const restWords: string[] = [];
+    let overflowed = false;
+    for (const w of words) {
+      const candidate = firstLine ? `${firstLine} ${w}` : w;
+      if (!overflowed && ctx1.measureText(candidate).width <= firstMaxW) {
+        firstLine = candidate;
+      } else {
+        overflowed = true;
+        restWords.push(w);
+      }
     }
-    y += 4;
+    ctx1.fillText(firstLine, marginX + lblW, y);
+    y += 28;
+    if (restWords.length > 0) {
+      for (const extraLn of wrapCanvasText(ctx1, restWords.join(' '), contentWidth)) {
+        ctx1.fillText(extraLn, marginX, y);
+        y += 24;
+      }
+    }
   }
 
-  y += 16;
-  ctx1.fillStyle = '#0f172a';
-  ctx1.font = 'bold 18px "Times New Roman", Times, serif';
+  y += 14;
+  ctx1.fillStyle = '#1b365d';
+  ctx1.font = 'bold 19px Calibri, Carlito, Arial, sans-serif';
   ctx1.fillText('TERMS & GENERAL POLICIES', marginX, y);
-  y += 6;
-  ctx1.fillRect(marginX, y, contentWidth, 1.5);
-  y += 26;
+  y += 8;
+  ctx1.fillRect(marginX, y, contentWidth, 2);
+  y += 28;
 
   drawBulletList(
     ctx1,
     [
-      `This internship is for a fixed period of ${durationText} from the date of joining and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.`,
-      'The intern is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.',
-      'The intern shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.',
-      'All work, content, code, designs, strategies, documents, and materials created during the internship shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.'
+      `This ${roleWord} is for a fixed period of ${f.durationClause} and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.`,
+      `The ${personWord} is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.`,
+      `The ${personWord} shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.`,
+      `All work, content, code, designs, strategies, documents, and materials created during the ${roleWord} shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.`
     ],
     y,
     marginX,
     contentWidth
   );
 
-  drawOfferFooter(ctx1, pageWidth, pageHeight, marginX, 1);
+  drawOfferFooter(ctx1, pageWidth, pageHeight, marginX);
 
-  // ── Render Page 2 ──
+  // ── Page 2 ──
   const canvas2 = document.createElement('canvas');
   canvas2.width = pageWidth;
   canvas2.height = pageHeight;
@@ -383,31 +534,31 @@ export async function generateClientOfferLetterPdf(offer: OfferLetter): Promise<
   y2 = drawBulletList(
     ctx2,
     [
-      "The intern shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the internship period.",
-      'The intern shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.',
-      "The intern is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.",
-      'This internship does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.',
-      "Either party (the Company or the Intern) may terminate this internship by providing 10 (ten) days' written notice to the other party.",
-      'In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the internship without prior notice.'
+      `The ${personWord} shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the ${roleWord} period.`,
+      `The ${personWord} shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.`,
+      `The ${personWord} is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.`,
+      `This ${roleWord} does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.`,
+      `Either party (the Company or the ${f.isInternship ? 'Intern' : 'Employee'}) may terminate this ${roleWord} by providing 10 (ten) days' written notice to the other party.`,
+      `In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the ${roleWord} without prior notice.`
     ],
     y2,
     marginX,
     contentWidth
   );
 
-  y2 += 16;
-  ctx2.fillStyle = '#0f172a';
-  ctx2.font = 'bold 18px "Times New Roman", Times, serif';
+  y2 += 14;
+  ctx2.fillStyle = '#1b365d';
+  ctx2.font = 'bold 19px Calibri, Carlito, Arial, sans-serif';
   ctx2.fillText('ON SUCCESSFUL COMPLETION', marginX, y2);
-  y2 += 6;
-  ctx2.fillRect(marginX, y2, contentWidth, 1.5);
+  y2 += 8;
+  ctx2.fillRect(marginX, y2, contentWidth, 2);
   y2 += 26;
 
   ctx2.fillStyle = '#1f2937';
-  ctx2.font = '16.5px "Times New Roman", Times, serif';
+  ctx2.font = '17px Calibri, Carlito, Arial, sans-serif';
   for (const ln of wrapCanvasText(
     ctx2,
-    `Upon successful completion of the ${durationText ? 'internship' : 'probation'} period and satisfactory performance, the intern shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.`,
+    `Upon successful completion of the ${f.isInternship ? 'internship' : 'probation'} period and satisfactory performance, the ${personWord} shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.`,
     contentWidth
   )) {
     ctx2.fillText(ln, marginX, y2);
@@ -415,67 +566,69 @@ export async function generateClientOfferLetterPdf(offer: OfferLetter): Promise<
   }
 
   y2 += 18;
-  ctx2.fillStyle = '#0f172a';
-  ctx2.font = 'bold 18px "Times New Roman", Times, serif';
+  ctx2.fillStyle = '#1b365d';
+  ctx2.font = 'bold 19px Calibri, Carlito, Arial, sans-serif';
   ctx2.fillText('ACCEPTANCE', marginX, y2);
-  const accW = ctx2.measureText('ACCEPTANCE').width;
-  ctx2.fillRect(marginX, y2 + 4, accW, 1.5);
+  y2 += 8;
+  ctx2.fillRect(marginX, y2, contentWidth, 2);
   y2 += 28;
 
   ctx2.fillStyle = '#1f2937';
-  ctx2.font = '16.5px "Times New Roman", Times, serif';
+  ctx2.font = '17px Calibri, Carlito, Arial, sans-serif';
   for (const ln of wrapCanvasText(
     ctx2,
-    'Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the internship offer.',
+    `Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the ${roleWord} offer.`,
     contentWidth
   )) {
     ctx2.fillText(ln, marginX, y2);
     y2 += 24;
   }
-  y2 += 8;
+  y2 += 10;
   ctx2.fillText('We look forward to having you on board and wish you a great learning experience at Enterprenex Solutions Pvt Ltd.', marginX, y2);
-  y2 += 42;
+  y2 += 38;
 
-  ctx2.fillStyle = '#0f172a';
-  ctx2.font = 'bold 17px "Times New Roman", Times, serif';
+  ctx2.fillStyle = '#1b365d';
+  ctx2.font = 'bold 18px Calibri, Carlito, Arial, sans-serif';
   ctx2.fillText('For Enterprenex Solutions Pvt Ltd,', marginX, y2);
-  y2 += 14;
+  y2 += 24;
 
+  const sigRowY = y2;
   if (signature) {
     const aspect = signature.naturalWidth && signature.naturalHeight ? signature.naturalWidth / signature.naturalHeight : 2.5;
-    const sigH = 68;
-    ctx2.drawImage(signature, marginX, y2, sigH * aspect, sigH);
-    y2 += sigH + 14;
-  } else {
-    y2 += 44;
+    const sigH = 66;
+    ctx2.drawImage(signature, marginX, sigRowY + 12, sigH * aspect, sigH);
   }
+  drawCompanySealOnCanvas(ctx2, marginX + 425, sigRowY + 52, 56);
+  y2 = sigRowY + 132;
 
-  ctx2.fillStyle = '#0f172a';
-  ctx2.font = 'bold 18px "Times New Roman", Times, serif';
-  ctx2.fillText('Managing Director', marginX, y2);
-  y2 += 22;
-  ctx2.fillStyle = '#334155';
-  ctx2.font = 'bold 16px "Times New Roman", Times, serif';
-  ctx2.fillText('Operations Officer', marginX, y2);
-  y2 += 20;
-  ctx2.fillStyle = '#475569';
-  ctx2.font = '15.5px "Times New Roman", Times, serif';
-  ctx2.fillText('HR Team, Enterprenex Solutions Pvt Ltd', marginX, y2);
-  y2 += 42;
+  ctx2.fillStyle = '#1b365d';
+  ctx2.font = 'bold 18px Calibri, Carlito, Arial, sans-serif';
+  ctx2.fillText(f.signatoryName, marginX, y2);
+  y2 += 24;
+  ctx2.fillStyle = '#1f2937';
+  ctx2.font = '17px Calibri, Carlito, Arial, sans-serif';
+  ctx2.fillText(f.signatoryRole, marginX, y2);
+  y2 += 23;
+  ctx2.fillText(f.signatoryCompany, marginX, y2);
+  y2 += 36;
 
-  ctx2.fillStyle = '#0f172a';
-  ctx2.font = 'bold 17px "Times New Roman", Times, serif';
-  ctx2.fillText('Acceptance by Intern', marginX, y2);
+  ctx2.fillStyle = '#1b365d';
+  ctx2.fillRect(marginX, y2, contentWidth, 1.5);
   y2 += 34;
 
-  ctx2.font = '16.5px "Times New Roman", Times, serif';
-  ctx2.fillText('Signature: ______________________________', marginX, y2);
-  y2 += 38;
-  ctx2.fillText('Name: ___________________________________', marginX, y2);
-  y2 += 38;
-  ctx2.fillText('Date: ___________________________________', marginX, y2);
+  ctx2.font = 'bold 18px Calibri, Carlito, Arial, sans-serif';
+  ctx2.fillText(f.isInternship ? 'Acceptance by Intern' : 'Acceptance by Candidate', marginX, y2);
+  y2 += 36;
 
-  drawOfferFooter(ctx2, pageWidth, pageHeight, marginX, 2);
+  ctx2.fillStyle = '#0f172a';
+  ctx2.font = '17px Calibri, Carlito, Arial, sans-serif';
+  ctx2.fillText('Signature:  ______________________________', marginX, y2);
+  y2 += 38;
+  ctx2.fillText('Name:       ______________________________', marginX, y2);
+  y2 += 38;
+  ctx2.fillText('Date:       ______________________________', marginX, y2);
+
+  drawOfferFooter(ctx2, pageWidth, pageHeight, marginX);
 
   const page1Bytes = dataUrlToBytes(canvas1.toDataURL('image/jpeg', 0.92));
   const page2Bytes = dataUrlToBytes(canvas2.toDataURL('image/jpeg', 0.92));
@@ -505,121 +658,140 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
  */
 export function printOfferLetterClean(offer: OfferLetter): void {
   const f = resolveOfferFields(offer);
+  const roleWord = f.isInternship ? 'internship' : 'employment';
+  const personWord = f.isInternship ? 'intern' : 'employee';
+
   const headerHtml = `
     <div class="header">
-      <img src="/images/enterprenex-logo.png" alt="Enterprenex Logo" class="logo" />
+      <img src="/images/logo.png" alt="Enterprenex Logo" class="logo" />
       <div class="co">ENTERPRENEX SOLUTIONS PVT LTD</div>
       <div class="web">www.enterprenexsolution.com</div>
       <div class="gold"></div>
     </div>`;
-  const footerHtml = (pg: number) => `
+  const footerHtml = `
     <div class="footer">
       <div class="gold-sm"></div>
       <div>enterprenexsolutionpvtltd@gmail.com &nbsp;|&nbsp; +91-9226860060</div>
       <div>Plot No. 148, Shrinand Plaza, CIDCO Waluj Mahanagar 1, Chhatrapati Sambhajinagar, MH 431136</div>
-      <div class="pg">Page ${pg} of 2</div>
     </div>`;
 
   const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Offer Letter - ${offer.offerLetterNo}</title>
+  <title>Offer Letter - ${f.refNo}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm 16mm; }
+    @page { size: A4 portrait; margin: 10mm 16mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Times New Roman', Times, serif; color: #1a1a1a; background: #fff; font-size: 9.5pt; line-height: 1.42; }
-    .page { min-height: 266mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+    body { font-family: 'Calibri', 'Carlito', Arial, sans-serif; color: #1a1a1a; background: #fff; font-size: 10pt; line-height: 1.42; }
+    .page { height: 274mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; overflow: hidden; }
     .page:last-child { page-break-after: auto; }
-    .header { text-align: center; margin-bottom: 10px; }
-    .logo { width: 64px; height: 64px; object-fit: contain; display: block; margin: 0 auto 5px; }
-    .co { font-size: 14pt; font-weight: 800; letter-spacing: 0.7px; color: #0f172a; }
-    .web { font-size: 8.5pt; font-style: italic; color: #475569; margin-bottom: 6px; }
-    .gold { height: 2.5px; background: #c28b38; width: 100%; }
-    .gold-sm { height: 2px; background: #c28b38; width: 100%; margin-bottom: 5px; }
-    .date { text-align: right; font-weight: 700; margin: 8px 0 10px; }
-    .to { margin-bottom: 12px; }
-    .title { text-align: center; font-size: 11.5pt; font-weight: 800; text-decoration: underline; margin: 8px 0 12px; }
+    .header { text-align: center; margin-bottom: 8px; }
+    .logo { width: 58px; height: 58px; object-fit: contain; display: block; margin: 0 auto 4px; }
+    .co { font-size: 14pt; font-weight: 700; letter-spacing: 0.4px; color: #1b365d; }
+    .web { font-size: 8.5pt; color: #475569; margin-bottom: 6px; }
+    .gold { height: 2px; background: #b45309; width: 100%; }
+    .gold-sm { height: 1.8px; background: #b45309; width: 100%; margin-bottom: 5px; }
+    .ref-row { display: flex; justify-content: space-between; font-weight: 700; color: #1b365d; margin: 6px 0 10px; font-size: 10pt; }
+    .title { text-align: center; font-size: 12.5pt; font-weight: 700; text-decoration: underline; color: #1b365d; margin: 4px 0 12px; }
+    .to { margin-bottom: 12px; font-weight: 700; color: #0f172a; line-height: 1.4; }
+    .to-email { color: #1d4ed8; text-decoration: underline; }
     .salute { font-weight: 700; margin-bottom: 8px; }
+    .salute span.dear { color: #1b365d; }
     p { text-align: justify; margin-bottom: 10px; }
-    .sec { font-weight: 800; font-size: 10pt; border-bottom: 1px solid #0f172a; padding-bottom: 2px; margin: 10px 0 7px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9pt; }
-    td { padding: 2px 0; vertical-align: top; }
-    td.lbl { font-weight: 700; width: 29%; color: #0f172a; }
-    ul { padding-left: 18px; margin-bottom: 10px; }
-    li { margin-bottom: 4px; text-align: justify; }
-    .sig { margin: 14px 0 18px; }
-    .sig img { height: 42px; object-fit: contain; margin: 4px 0; display: block; }
-    .acc-line { line-height: 1.9; }
-    .footer { text-align: center; font-size: 8pt; color: #475569; margin-top: 10px; }
-    .pg { font-size: 7.5pt; color: #94a3b8; margin-top: 3px; }
+    .sec { font-weight: 700; font-size: 11pt; color: #1b365d; border-bottom: 1.5px solid #1b365d; padding-bottom: 2px; margin: 10px 0 8px; }
+    .details-list { margin-bottom: 10px; }
+    .detail-row { margin-bottom: 4px; font-size: 9.8pt; }
+    .detail-row strong { color: #0f172a; }
+    ul { padding-left: 20px; margin-bottom: 8px; }
+    li { margin-bottom: 5px; text-align: justify; font-size: 9.6pt; }
+    .sig-area { margin: 12px 0 16px; }
+    .sig-row { display: flex; align-items: center; gap: 80px; margin: 8px 0; min-height: 82px; }
+    .sig-row img { height: 48px; object-fit: contain; display: block; }
+    .acc-divider { border-top: 1.5px solid #1b365d; margin: 12px 0 14px; }
+    .acc-title { font-weight: 700; color: #1b365d; margin-bottom: 10px; font-size: 10.5pt; }
+    .acc-line { line-height: 2; font-size: 10pt; }
+    .footer { text-align: center; font-size: 8.2pt; color: #475569; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="page">
     <div>
       ${headerHtml}
-      <div class="date">Date: ${f.formattedDate}</div>
-      <div class="to"><strong>To,</strong><br/><strong>${f.empUpper}</strong><br/>${f.address}</div>
-      <div class="title">OFFER LETTER FOR INTERNSHIP</div>
-      <div class="salute">Dear ${f.empUpper},</div>
-      <p>We are pleased to offer you the position of <strong>${offer.designation}</strong> at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your internship.</p>
-      <div class="sec">INTERNSHIP DETAILS</div>
-      <table>
-        <tr><td class="lbl">Intern Name:</td><td><strong>${f.empUpper}</strong></td></tr>
-        <tr><td class="lbl">Intern ID:</td><td>${f.internId}</td></tr>
-        <tr><td class="lbl">Position / Role:</td><td>${offer.designation}</td></tr>
-        <tr><td class="lbl">Department:</td><td>${f.department}</td></tr>
-        <tr><td class="lbl">Reporting To:</td><td>${f.reportingTo}</td></tr>
-        <tr><td class="lbl">Place of Joining:</td><td>${f.placeOfJoining}</td></tr>
-        <tr><td class="lbl">Work Mode:</td><td>${f.workMode}</td></tr>
-        <tr><td class="lbl">Duration:</td><td>${f.durationText}</td></tr>
-        <tr><td class="lbl">Start Date:</td><td>${f.startDate}</td></tr>
-        <tr><td class="lbl">Working Hours:</td><td>${f.workingHours}</td></tr>
-        <tr><td class="lbl">Working Days:</td><td>${f.workingDays}</td></tr>
-        <tr><td class="lbl">Stipend:</td><td>${f.stipendText}</td></tr>
-      </table>
+      <div class="ref-row">
+        <span>Ref No.: ${f.refNo}</span>
+        <span>Date: ${f.formattedDate}</span>
+      </div>
+      <div class="title">${f.isInternship ? 'OFFER LETTER FOR INTERNSHIP' : 'OFFER LETTER FOR EMPLOYMENT'}</div>
+      <div class="to">
+        To,<br/>
+        ${f.candidateName},<br/>
+        ${f.addressLines.map((ln) => `${ln}<br/>`).join('')}
+        ${f.candidateEmail ? `<span class="to-email">${f.candidateEmail}</span><br/>` : ''}
+        ${f.candidatePhone ? `${f.candidatePhone}` : ''}
+      </div>
+      <div class="salute"><span class="dear">Dear</span> ${f.candidateName},</div>
+      <p>We are pleased to offer you the position of ${offer.designation} at Enterprenex Solutions Pvt Ltd. We were impressed with your profile during the selection process and believe you will be a valuable addition to our team. Please find below the terms and conditions of your ${roleWord}.</p>
+      <div class="sec">${f.isInternship ? 'INTERNSHIP DETAILS' : 'EMPLOYMENT DETAILS'}</div>
+      <div class="details-list">
+        <div class="detail-row"><strong>${f.isInternship ? 'Intern Name:' : 'Candidate Name:'}</strong> <strong>${f.candidateName}</strong></div>
+        <div class="detail-row"><strong>${f.isInternship ? 'Intern id:' : 'Employee ID:'}</strong> ${f.internId}</div>
+        <div class="detail-row"><strong>Position / Role:</strong> ${offer.designation}</div>
+        <div class="detail-row"><strong>Department:</strong> ${f.department}</div>
+        <div class="detail-row"><strong>Reporting To:</strong> ${f.reportingTo}</div>
+        <div class="detail-row"><strong>Place of Joining:</strong> ${f.placeOfJoining}</div>
+        <div class="detail-row"><strong>Work Mode:</strong> ${f.workMode}</div>
+        <div class="detail-row"><strong>${f.isInternship ? 'Duration:' : 'Probation Period:'}</strong> ${f.durationText}</div>
+        <div class="detail-row"><strong>Start Date:</strong> ${f.startDate}</div>
+        <div class="detail-row"><strong>Working Hours:</strong> ${f.workingHours}</div>
+        <div class="detail-row"><strong>Working Days:</strong> ${f.workingDays}</div>
+        <div class="detail-row"><strong>${f.isInternship ? 'Stipend:' : 'Compensation:'}</strong> ${f.stipendText}</div>
+      </div>
       <div class="sec">TERMS &amp; GENERAL POLICIES</div>
       <ul>
-        <li>This internship is for a fixed period of ${f.durationText} from the date of joining and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.</li>
-        <li>The intern is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.</li>
-        <li>The intern shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.</li>
-        <li>All work, content, code, designs, strategies, documents, and materials created during the internship shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.</li>
+        <li>This ${roleWord} is for a fixed period of ${f.durationClause} and may be extended or converted into a full-time offer at the sole discretion of the Company, based on performance.</li>
+        <li>The ${personWord} is expected to maintain regular attendance and complete assigned tasks within the given deadlines with due diligence and professionalism.</li>
+        <li>The ${personWord} shall report to their designated Reporting Manager / Department Lead and follow the task and reporting structure communicated to them.</li>
+        <li>All work, content, code, designs, strategies, documents, and materials created during the ${roleWord} shall remain the exclusive property of Enterprenex Solutions Pvt Ltd.</li>
       </ul>
     </div>
-    ${footerHtml(1)}
+    ${footerHtml}
   </div>
   <div class="page">
     <div>
       ${headerHtml}
-      <ul>
-        <li>The intern shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the internship period.</li>
-        <li>The intern shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.</li>
-        <li>The intern is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.</li>
-        <li>This internship does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.</li>
-        <li>Either party (the Company or the Intern) may terminate this internship by providing 10 (ten) days' written notice to the other party.</li>
-        <li>In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the internship without prior notice.</li>
+      <ul style="margin-top: 8px;">
+        <li>The ${personWord} shall maintain strict confidentiality regarding the Company's business information, client data, social media credentials, internal tools, and processes, both during and after the ${roleWord} period.</li>
+        <li>The ${personWord} shall not engage in any activity that conflicts with the interests of the Company, including but not limited to sharing confidential information with third parties.</li>
+        <li>The ${personWord} is expected to adhere to the Company's code of conduct, maintain professional behavior, and respect fellow team members at all times.</li>
+        <li>This ${roleWord} does not guarantee any full-time employment offer upon completion, unless communicated separately in writing by the Company.</li>
+        <li>Either party (the Company or the ${f.isInternship ? 'Intern' : 'Employee'}) may terminate this ${roleWord} by providing 10 (ten) days' written notice to the other party.</li>
+        <li>In case of unsatisfactory performance, misconduct, or breach of any terms mentioned herein, the Company reserves the right to terminate the ${roleWord} without prior notice.</li>
       </ul>
       <div class="sec">ON SUCCESSFUL COMPLETION</div>
-      <p>Upon successful completion of the internship period and satisfactory performance, the intern shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.</p>
-      <div class="sec" style="border-bottom:none; text-decoration:underline;">ACCEPTANCE</div>
-      <p>Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the internship offer.</p>
+      <p>Upon successful completion of the ${f.isInternship ? 'internship' : 'probation'} period and satisfactory performance, the ${personWord} shall be provided with a Letter of Recommendation and an Experience/Completion Certificate from Enterprenex Solutions Pvt Ltd.</p>
+      <div class="sec">ACCEPTANCE</div>
+      <p>Please sign and return a copy of this letter as a token of your acceptance of the above terms and conditions of the ${roleWord} offer.</p>
       <p>We look forward to having you on board and wish you a great learning experience at Enterprenex Solutions Pvt Ltd.</p>
-      <div class="sig">
-        <strong>For Enterprenex Solutions Pvt Ltd,</strong>
-        <img src="/images/rohit-signature.png" alt="Signature" />
-        <strong>Managing Director</strong><br/>
-        <span>Operations Officer</span><br/>
-        <span style="color:#475569;">HR Team, Enterprenex Solutions Pvt Ltd</span>
+      <div class="sig-area">
+        <strong style="color:#1b365d;">For Enterprenex Solutions Pvt Ltd,</strong>
+        <div class="sig-row">
+          <img src="/images/rohit-signature.png" alt="Signature" />
+          ${getCompanySealSvg(88)}
+        </div>
+        <strong style="color:#1b365d;">${f.signatoryName}</strong><br/>
+        <span>${f.signatoryRole}</span><br/>
+        <span>${f.signatoryCompany}</span>
       </div>
-      <div style="font-weight:700; margin-bottom:4px;">Acceptance by Intern</div>
+      <div class="acc-divider"></div>
+      <div class="acc-title">${f.isInternship ? 'Acceptance by Intern' : 'Acceptance by Candidate'}</div>
       <div class="acc-line">
-        Signature: ______________________________<br/>
-        Name: ______________________________<br/>
-        Date: ______________________________
+        Signature: _________________________<br/>
+        Name: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_________________________<br/>
+        Date: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_________________________
       </div>
     </div>
-    ${footerHtml(2)}
+    ${footerHtml}
   </div>
 </body>
 </html>`;
