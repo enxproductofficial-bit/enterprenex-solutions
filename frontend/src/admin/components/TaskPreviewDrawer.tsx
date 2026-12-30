@@ -35,7 +35,7 @@ interface TaskPreviewDrawerProps {
   onStopAndLogTimer: (taskId: string) => void;
   onLogHours: (taskId: string, hours: number) => void;
   onSubmitForReview: (taskId: string) => void;
-  onReviewTask: (taskId: string, decision: 'Approved' | 'Changes Required', notes?: string) => void;
+  onReviewTask: (taskId: string, decision: 'Approved' | 'Revision Required', notes?: string) => void;
   onRequestRework: (taskId: string) => void;
   onToggleSubtask: (taskId: string, subtaskId: string) => void;
   commentInput: string;
@@ -232,7 +232,6 @@ export const TaskPreviewDrawer: React.FC<TaskPreviewDrawerProps> = ({
   const getStatusBadgeClass = (status: TaskColumn) => {
     switch (status) {
       case 'Completed':
-      case 'Done':
       case 'Approved':
         return 'adm-badge-success';
       case 'In Progress':
@@ -240,11 +239,9 @@ export const TaskPreviewDrawer: React.FC<TaskPreviewDrawerProps> = ({
       case 'In Review':
         return 'adm-badge-warning';
       case 'Revision Required':
-      case 'Changes Required':
       case 'Blocked':
         return 'adm-badge-danger';
       case 'To Do':
-      case 'Assigned':
         return 'adm-badge-primary';
       default:
         return 'adm-badge-neutral';
@@ -495,7 +492,7 @@ export const TaskPreviewDrawer: React.FC<TaskPreviewDrawerProps> = ({
               )}
 
               {/* Submit for Review */}
-              {(task.status === 'In Progress' || task.status === 'Changes Required' || task.status === 'Revision Required') && (
+              {(task.status === 'In Progress' || task.status === 'Revision Required') && (
                 <button
                   className="adm-btn adm-btn-sm"
                   style={{ background: '#f59e0b', color: '#fff', border: 'none', fontWeight: 700 }}

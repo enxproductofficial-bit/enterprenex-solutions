@@ -103,7 +103,7 @@ export const EmployeePreviewDrawer: React.FC<EmployeePreviewDrawerProps> = ({
       department: employee.department || 'Engineering',
       reviewer: taskAssignedBy.includes('Director') ? 'Managing Director' : 'HR Administrator',
       priority: taskPriority,
-      status: 'Assigned',
+      status: 'To Do',
       startDate: new Date().toISOString().split('T')[0],
       dueDate: taskDueDate,
       estimatedHours: Number(taskHours) || 8,

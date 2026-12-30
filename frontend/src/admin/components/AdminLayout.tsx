@@ -219,8 +219,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pendingLeavesCount = (leaves || []).filter(l => l && l.status === 'Pending').length;
   const pendingOnboardingsCount = (employees || []).filter(e => e && (e.status as string) === 'Pending Approval').length;
   const pendingHrActionsCount = pendingLeavesCount + pendingOnboardingsCount;
-  const assignedTasksCount = safeTasks.filter(t => t && t.status !== 'Done' && (t.assignedTo === currentUser?.name || t.assignedTo === currentUser?.employeeId)).length;
-  const actionableTasksCount = safeTasks.filter(t => t && ((t.status as string) === 'Submitted' || (t.status as string) === 'Under Review' || (t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'Done'))).length;
+  const assignedTasksCount = safeTasks.filter(t => t && t.status !== 'Completed' && t.status !== 'Cancelled' && (t.assignedTo === currentUser?.name || t.assignedTo === currentUser?.employeeId)).length;
+  const actionableTasksCount = safeTasks.filter(t => t && (t.status === 'In Review' || (t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'Completed' && t.status !== 'Cancelled'))).length;
 
   // Determine current user role with alias mapping
   const userRole = (currentUser?.role || 'Super Admin') as string;

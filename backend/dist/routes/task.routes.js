@@ -4,6 +4,8 @@ const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const security_1 = require("../middleware/security");
+const istTime_1 = require("../utils/istTime");
+const taskStatus_1 = require("../utils/taskStatus");
 const notification_service_1 = require("../services/notification.service");
 const security_service_1 = require("../services/security.service");
 const router = (0, express_1.Router)();
@@ -35,6 +37,7 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
         });
         const formatted = tasks.map(t => ({
             ...t,
+            status: (0, taskStatus_1.normalizeTaskStatus)(t.status),
             subtasks: t.subtasksJson ? JSON.parse(t.subtasksJson) : [],
             tags: t.tagsJson ? JSON.parse(t.tagsJson) : [],
             attachments: t.attachmentsJson ? JSON.parse(t.attachmentsJson) : [],
@@ -63,8 +66,13 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
             res.status(400).json({ error: 'Task Title, Assigned Employee, and Due Date are required.' });
             return;
         }
+        if (data.status !== undefined && !(0, taskStatus_1.isValidTaskStatusInput)(data.status)) {
+            res.status(400).json({ error: 'Invalid task status. Must be one of the canonical 9-stage Kanban statuses.' });
+            return;
+        }
         const assignedByRole = isDirector ? 'Director' : (user?.role === 'HR Manager' ? 'HR' : 'Project Manager');
         const assignedByName = user?.name || (isDirector ? 'Managing Director' : 'HR Lead');
+        const normalizedInitialStatus = data.status ? (0, taskStatus_1.normalizeTaskStatus)(data.status) : 'To Do';
         const task = await db_1.prisma.task.create({
             data: {
                 title: data.title,
@@ -77,8 +85,8 @@ router.post('/', auth_1.authenticateToken, async (req, res) => {
                 assignedByRole,
                 reviewer: data.reviewer || (isDirector ? 'Managing Director' : assignedByName),
                 priority: data.priority || 'Medium',
-                status: data.status || 'Assigned',
-                startDate: data.startDate || new Date().toISOString().split('T')[0],
+                status: normalizedInitialStatus,
+                startDate: data.startDate || (0, istTime_1.getIstDateString)(),
                 dueDate: data.dueDate,
                 estimatedHours: Number(data.estimatedHours || 8),
                 tagsJson: JSON.stringify(data.tags || ['Enterprise Task', data.department || 'Operations']),
@@ -133,7 +141,7 @@ router.post('/:id/submit', auth_1.authenticateToken, async (req, res) => {
         const updated = await db_1.prisma.task.update({
             where: { id },
             data: {
-                status: 'Under Review',
+                status: 'In Review',
                 completionRemarks: completionRemarks || 'Task completed and submitted for review.',
                 supportingDocumentsJson: JSON.stringify(supportingDocuments || []),
                 submittedAt: new Date()
@@ -187,7 +195,7 @@ router.post('/:id/director-review', auth_1.authenticateToken, async (req, res) =
             return;
         }
         const isApprove = action === 'Approve';
-        const newStatus = isApprove ? 'Completed' : 'Rejected';
+        const newStatus = isApprove ? 'Completed' : 'Revision Required';
         const updated = await db_1.prisma.task.update({
             where: { id },
             data: {
@@ -247,7 +255,7 @@ router.put('/:id/reassign', auth_1.authenticateToken, async (req, res) => {
                 assignedTo,
                 dueDate: dueDate || task.dueDate,
                 priority: priority || task.priority,
-                status: 'Assigned',
+                status: 'To Do',
                 reviewNotes: notes ? `Reassigned by ${user?.name}: ${notes}` : task.reviewNotes
             }
         });
@@ -477,8 +485,13 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
             res.status(403).json({ error: 'Access forbidden: You can only submit deliverables for tasks assigned to you.' });
             return;
         }
-        // Rule: General employees cannot mark tasks as Completed without review
-        if (updates.status && (updates.status === 'Completed' || updates.status === 'Approved')) {
+        if (updates.status !== undefined && !(0, taskStatus_1.isValidTaskStatusInput)(updates.status)) {
+            res.status(400).json({ error: 'Invalid task status. Must be one of the canonical 9-stage Kanban statuses.' });
+            return;
+        }
+        const normalizedNextStatus = updates.status !== undefined ? (0, taskStatus_1.normalizeTaskStatus)(updates.status) : undefined;
+        // Rule: General employees cannot mark tasks as Approved or Completed without review
+        if (normalizedNextStatus && (normalizedNextStatus === 'Completed' || normalizedNextStatus === 'Approved')) {
             if (!isDirectorOrManager) {
                 res.status(403).json({
                     error: 'Access forbidden: Only HR, Project Managers, or Directors can approve and mark tasks as Completed.'
@@ -491,7 +504,7 @@ router.put('/:id', auth_1.authenticateToken, async (req, res) => {
             data: {
                 title: isDirectorOrManager && updates.title !== undefined ? updates.title : task.title,
                 description: isDirectorOrManager && updates.description !== undefined ? updates.description : task.description,
-                status: updates.status || task.status,
+                status: normalizedNextStatus || (0, taskStatus_1.normalizeTaskStatus)(task.status),
                 dueDate: isDirectorOrManager && updates.dueDate !== undefined ? updates.dueDate : task.dueDate,
                 startDate: isDirectorOrManager && updates.startDate !== undefined ? updates.startDate : task.startDate,
                 priority: isDirectorOrManager && updates.priority !== undefined ? updates.priority : task.priority,

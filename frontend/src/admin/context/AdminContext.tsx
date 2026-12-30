@@ -1200,49 +1200,109 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addTask = (taskData: Omit<Task, 'id' | 'createdAt' | 'comments' | 'loggedHours'>) => {
     const generatedId = 'TSK-2026-' + Math.floor(100 + Math.random() * 900);
+    const tempId = 'task-' + Date.now();
     const newTask: Task = {
       ...taskData,
-      id: 'task-' + Date.now(),
+      id: tempId,
       taskId: taskData.taskId || generatedId,
       comments: [],
       loggedHours: 0,
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: getIstDateString()
     };
     setTasks(prev => [newTask, ...prev]);
-    logAction('Created Task', 'Task Management', `Created task: ${newTask.taskId} - ${newTask.title}`);
-    showToast('Task Created', `Added "${newTask.title}" (${newTask.taskId}) to ${newTask.status}.`, 'success');
+
+    api.createTask(taskData)
+      .then((res) => {
+        if (res?.task) {
+          setTasks(prev => prev.map(t => (t.id === tempId ? { ...newTask, ...res.task } : t)));
+        }
+        logAction('Created Task', 'Task Management', `Created task: ${newTask.taskId} - ${newTask.title}`);
+        showToast('Task Created', `Added "${newTask.title}" (${newTask.taskId}) to ${newTask.status}.`, 'success');
+      })
+      .catch((err: any) => {
+        setTasks(prev => prev.filter(t => t.id !== tempId));
+        showToast('Task Creation Failed', err?.message || 'Unable to create task.', 'error');
+      });
   };
 
   const updateTask = (id: string, updates: Partial<Task>) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
-    showToast('Task Updated', 'Task saved.', 'success');
+    let previousTask: Task | undefined;
+    setTasks(prev => prev.map(t => {
+      if (t.id === id) {
+        previousTask = t;
+        return { ...t, ...updates };
+      }
+      return t;
+    }));
+
+    api.updateTask(id, updates)
+      .then((res) => {
+        if (res?.task) {
+          setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...res.task } : t)));
+        }
+        showToast('Task Updated', 'Task saved.', 'success');
+      })
+      .catch((err: any) => {
+        if (previousTask) {
+          setTasks(prev => prev.map(t => (t.id === id ? previousTask! : t)));
+        }
+        showToast('Task Update Failed', err?.message || 'Unable to save task updates.', 'error');
+      });
   };
 
   const updateTaskStatus = (id: string, status: TaskColumn) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t));
-    showToast('Task Moved', `Task shifted to ${status}.`, 'info');
+    let previousTask: Task | undefined;
+    setTasks(prev => prev.map(t => {
+      if (t.id === id) {
+        previousTask = t;
+        return { ...t, status };
+      }
+      return t;
+    }));
+
+    api.updateTask(id, { status })
+      .then((res) => {
+        if (res?.task) {
+          setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...res.task } : t)));
+        }
+        showToast('Task Moved', `Task shifted to ${status}.`, 'info');
+      })
+      .catch((err: any) => {
+        if (previousTask) {
+          setTasks(prev => prev.map(t => (t.id === id ? previousTask! : t)));
+        }
+        showToast('Status Change Rejected', err?.message || 'Unable to update task status.', 'error');
+      });
   };
 
   const toggleSubtask = (taskId: string, subtaskId: string) => {
     setTasks(prev => prev.map(t => {
       if (t.id !== taskId) return t;
+      const nextSubtasks = t.subtasks.map(st => st.id === subtaskId ? { ...st, completed: !st.completed } : st);
+      api.updateTask(taskId, { subtasks: nextSubtasks }).catch(() => {});
       return {
         ...t,
-        subtasks: t.subtasks.map(st => st.id === subtaskId ? { ...st, completed: !st.completed } : st)
+        subtasks: nextSubtasks
       };
     }));
   };
 
   const addTaskComment = (taskId: string, text: string) => {
+    const tempId = 'cm-' + Date.now();
     const newComment = {
-      id: 'cm-' + Date.now(),
+      id: tempId,
       author: currentUser?.name || 'Admin',
       authorAvatar: currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
       text,
       createdAt: 'Just now'
     };
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, comments: [...t.comments, newComment] } : t));
-    showToast('Comment Added', 'Your comment was posted.', 'success');
+    api.addTaskComment(taskId, text)
+      .then(() => showToast('Comment Added', 'Your comment was posted.', 'success'))
+      .catch((err: any) => {
+        setTasks(prev => prev.map(t => t.id === taskId ? { ...t, comments: t.comments.filter(c => c.id !== tempId) } : t));
+        showToast('Comment Failed', err?.message || 'Unable to post comment.', 'error');
+      });
   };
 
   const logTaskTime = (taskId: string, hours: number) => {
@@ -1253,6 +1313,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const submitTaskForReview = (taskId: string, notes?: string) => {
     const targetTask = tasks.find(t => t.id === taskId);
+    const prevStatus = targetTask?.status;
     setTasks(prev => prev.map(t => {
       if (t.id !== taskId) return t;
       return {
@@ -1262,62 +1323,60 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }));
 
-    // Cross-module notification for Super Admin & PM
-    const newNotif: EwmsNotification = {
-      id: `notif-review-${Date.now()}`,
-      type: 'TASK_ASSIGNED',
-      title: `Task Review Requested: ${targetTask?.title || taskId}`,
-      message: `${targetTask?.assignedTo || 'Employee'} submitted task for Stage 10 verification.`,
-      recipientRole: 'Super Admin',
-      actionUrl: '/admin/tasks',
-      read: false,
-      createdAt: new Date().toISOString()
-    };
-    setNotifications(prev => [newNotif, ...prev]);
-
-    api.reviewTask(taskId, 'submit', notes).catch(() => {});
-    logAction('Submitted Task for Review', 'Task Workflow', `Task ID ${taskId} submitted for Lead review.`);
-    showToast('Submitted for Review', 'Task submitted to Team Lead/Director for review approval.', 'info');
+    api.reviewTask(taskId, 'submit', notes)
+      .then(() => {
+        logAction('Submitted Task for Review', 'Task Workflow', `Task ID ${taskId} submitted for Lead review.`);
+        showToast('Submitted for Review', 'Task submitted to Team Lead/Director for review approval.', 'info');
+        refreshNotifications();
+      })
+      .catch((err: any) => {
+        if (prevStatus) {
+          setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: prevStatus } : t)));
+        }
+        showToast('Submission Rejected', err?.message || 'Unable to submit task for review.', 'error');
+      });
   };
 
-  const reviewTask = (taskId: string, decision: 'Approved' | 'Changes Required', notes?: string) => {
+  const reviewTask = (taskId: string, decision: 'Approved' | 'Revision Required', notes?: string) => {
     const targetTask = tasks.find(t => t.id === taskId);
+    const prevStatus = targetTask?.status;
+    const nextStatus: TaskColumn = decision === 'Approved' ? 'Completed' : 'Revision Required';
     setTasks(prev => prev.map(t => {
       if (t.id !== taskId) return t;
       return {
         ...t,
-        status: decision === 'Approved' ? 'Approved' : 'Changes Required',
+        status: nextStatus,
         reviewNotes: notes || t.reviewNotes
       };
     }));
 
-    // Cross-module notification for employee
-    const newNotif: EwmsNotification = {
-      id: `notif-decision-${Date.now()}`,
-      type: 'TASK_ASSIGNED',
-      title: `Task ${decision}: ${targetTask?.title || taskId}`,
-      message: decision === 'Approved'
-        ? `Management approved task "${targetTask?.title}". Ready for production.`
-        : `Changes requested on task "${targetTask?.title}". Check notes for revision.`,
-      recipientRole: 'Employee',
-      actionUrl: '/admin/tasks',
-      read: false,
-      createdAt: new Date().toISOString()
-    };
-    setNotifications(prev => [newNotif, ...prev]);
-
-    api.reviewTask(taskId, decision === 'Approved' ? 'approve' : 'rework', notes).catch(() => {});
-    logAction('Task Reviewed', 'Task Workflow', `Task ID ${taskId} was marked as ${decision}.`);
-    showToast(
-      decision === 'Approved' ? 'Task Approved' : 'Changes Requested',
-      decision === 'Approved' ? 'Task marked as Approved & Verified.' : 'Task returned with rework notes.',
-      decision === 'Approved' ? 'success' : 'warning'
-    );
+    api.reviewTask(taskId, decision === 'Approved' ? 'approve' : 'rework', notes)
+      .then(() => {
+        logAction('Task Reviewed', 'Task Workflow', `Task ID ${taskId} was marked as ${nextStatus}.`);
+        showToast(
+          decision === 'Approved' ? 'Task Approved' : 'Revision Requested',
+          decision === 'Approved' ? 'Task marked as Completed & Verified.' : 'Task returned with revision notes.',
+          decision === 'Approved' ? 'success' : 'warning'
+        );
+        refreshNotifications();
+      })
+      .catch((err: any) => {
+        if (prevStatus) {
+          setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: prevStatus } : t)));
+        }
+        showToast('Review Rejected', err?.message || 'Unable to review task.', 'error');
+      });
   };
 
   const deleteTask = (id: string) => {
+    const prevTasks = tasks;
     setTasks(prev => prev.filter(t => t.id !== id));
-    showToast('Task Deleted', 'Task removed.', 'warning');
+    api.deleteTask(id)
+      .then(() => showToast('Task Deleted', 'Task removed.', 'warning'))
+      .catch((err: any) => {
+        setTasks(prevTasks);
+        showToast('Delete Rejected', err?.message || 'Unable to delete task.', 'error');
+      });
   };
 
   // EWMS KPI, OKR & Skills Handlers
@@ -1976,7 +2035,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const updated = res.task;
       setTasks(prev => prev.map(t => (t.id === taskId || t.taskId === taskId) ? {
         ...t,
-        status: 'Under Review',
+        status: 'In Review',
         completionRemarks: updated.completionRemarks,
         supportingDocumentsJson: updated.supportingDocumentsJson,
         submittedAt: updated.submittedAt

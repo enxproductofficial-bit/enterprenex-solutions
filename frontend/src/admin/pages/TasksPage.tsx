@@ -240,7 +240,7 @@ export const TasksPage: React.FC = () => {
     }
 
     const task = tasks.find(t => t.id === taskId);
-    if (task && (task.status === 'Backlog' || task.status === 'Assigned' || task.status === 'To Do' || task.status === 'Changes Required')) {
+    if (task && (task.status === 'Backlog' || task.status === 'To Do' || task.status === 'Revision Required')) {
       updateTaskStatus(taskId, 'In Progress');
     }
     showToast('Stopwatch Started', `Live task timer running for "${task?.title || 'Task'}". Anti-tamper idle tracking active.`, 'info');
@@ -311,7 +311,7 @@ export const TasksPage: React.FC = () => {
   const [fAssignedTo, setFAssignedTo] = useState(employees[0]?.name || currentUser?.name || 'Assigned Engineer');
   const [fReviewer, setFReviewer] = useState('Managing Director');
   const [fPriority, setFPriority] = useState<TaskPriority>('Medium');
-  const [fStatus, setFStatus] = useState<TaskColumn>('Assigned');
+  const [fStatus, setFStatus] = useState<TaskColumn>('To Do');
   const [fStartDate, setFStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [fDue, setFDue] = useState('2026-10-30');
   const [fHours, setFHours] = useState(8);
@@ -342,9 +342,6 @@ export const TasksPage: React.FC = () => {
   const [eNewCriterion, setENewCriterion] = useState('');
 
   const normalizeStatus = (st: TaskColumn): TaskColumn => {
-    if (st === 'To Do') return 'Backlog';
-    if (st === 'Done') return 'Completed';
-    if (st === 'Testing') return 'In Review';
     return st;
   };
 
@@ -1120,7 +1117,7 @@ export const TasksPage: React.FC = () => {
                               type="button"
                               onClick={e => {
                                 e.stopPropagation();
-                                updateTaskStatus(t.id, 'Assigned');
+                                updateTaskStatus(t.id, 'To Do');
                               }}
                               style={{
                                 background: 'rgba(2, 132, 199, 0.1)',
@@ -1133,11 +1130,11 @@ export const TasksPage: React.FC = () => {
                                 cursor: 'pointer'
                               }}
                             >
-                              Assign →
+                              Move to To Do →
                             </button>
                           )}
 
-                          {colDef.stage === 'Assigned' && (
+                          {colDef.stage === 'To Do' && (
                             <button
                               type="button"
                               onClick={e => {
@@ -1438,10 +1435,10 @@ export const TasksPage: React.FC = () => {
               <button
                 className="adm-btn adm-btn-primary"
                 onClick={() => {
-                  reviewTask(reworkTaskId, 'Changes Required', reworkNotes || 'Please address lead review feedback.');
+                  reviewTask(reworkTaskId, 'Revision Required', reworkNotes || 'Please address lead review feedback.');
                   setShowReworkModal(false);
                   if (selectedTask?.id === reworkTaskId) {
-                    setSelectedTask({ ...selectedTask, status: 'Changes Required', reviewNotes: reworkNotes });
+                    setSelectedTask({ ...selectedTask, status: 'Revision Required', reviewNotes: reworkNotes });
                   }
                 }}
               >

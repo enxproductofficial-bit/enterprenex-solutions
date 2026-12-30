@@ -109,7 +109,7 @@ export interface ProjectTaskItem {
   id: string;
   title: string;
   assignedTo: string;
-  status: 'To Do' | 'In Progress' | 'In Review' | 'Done';
+  status: 'To Do' | 'In Progress' | 'In Review' | 'Completed';
   priority: 'Low' | 'Medium' | 'High' | 'Urgent';
 }
 
@@ -319,25 +319,17 @@ export interface LeaveRequest {
 // 8. Tasks (EWMS Workflow)
 export type TaskPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
 
-// EWMS Section 10: 9-Stage Task Lifecycle Progression + backward compatibility
+// Unified Canonical 9-Stage Task Lifecycle Progression
 export type TaskColumn =
-  | 'Assigned'
-  | 'Accepted'
-  | 'In Progress'
-  | 'Under Review'
-  | 'Completed'
-  | 'Rejected'
-  | 'On Hold'
   | 'Backlog'
   | 'To Do'
+  | 'In Progress'
   | 'Blocked'
   | 'In Review'
   | 'Revision Required'
   | 'Approved'
-  | 'Cancelled'
-  | 'Changes Required'
-  | 'Done'
-  | 'Testing';
+  | 'Completed'
+  | 'Cancelled';
 
 export interface TaskComment {
   id: string;

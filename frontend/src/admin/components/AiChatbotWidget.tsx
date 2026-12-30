@@ -177,7 +177,7 @@ export const AiChatbotWidget: React.FC = () => {
         t => t.assignedTo?.toLowerCase().includes((currentUser?.name || '').toLowerCase()) ||
              t.assignedTo?.toLowerCase().includes((currentUser?.employeeId || '').toLowerCase())
       );
-      const pendingTasks = myTasks.filter(t => t.status !== 'Done');
+      const pendingTasks = myTasks.filter(t => t.status !== 'Completed' && t.status !== 'Cancelled');
 
       if (pendingTasks.length === 0) {
         return `🎉 **Great news!** You currently have **0 pending tasks**. All assigned engineering deliverables have been completed. Check the Sprint Backlog to pick up new workstreams.`;

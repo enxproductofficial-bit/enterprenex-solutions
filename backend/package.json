@@ -16,6 +16,7 @@
     "test:security": "tsx src/test-phase2-security.ts",
     "test:employees": "tsx src/test-module1-employees.ts",
     "test:attendance": "tsx src/test-module2-attendance-leave.ts",
+    "test:tasks": "tsx src/test-module3-tasks.ts",
     "postinstall": "node scripts/patch-prisma.js",
     "render-build": "npm install && npm run prisma:generate && npm run build",
     "render-start": "node dist/server.js"

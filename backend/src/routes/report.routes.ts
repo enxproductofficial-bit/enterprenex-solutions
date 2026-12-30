@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
 import { enforceAdminIp } from '../middleware/security';
+import { normalizeTaskStatus } from '../utils/taskStatus';
 
 const router = Router();
 
@@ -80,14 +81,15 @@ router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(
     const rejectedOffers = offerLettersList.filter(o => o.status === 'Rejected').length;
     const acceptedOffers = offerLettersList.filter(o => o.status === 'Accepted').length;
 
-    // Tasks metrics
+    // Tasks metrics (canonical 9-stage normalization)
     const totalTasks = tasksList.length;
-    const pendingTasks = tasksList.filter(t => ['Assigned', 'Accepted', 'To Do', 'Backlog'].includes(t.status)).length;
-    const inProgressTasks = tasksList.filter(t => t.status === 'In Progress').length;
-    const underReviewTasks = tasksList.filter(t => ['Under Review', 'In Review'].includes(t.status)).length;
-    const completedTasks = tasksList.filter(t => ['Completed', 'Approved', 'Done'].includes(t.status)).length;
-    const overdueTasks = tasksList.filter(t => {
-      const isComplete = ['Completed', 'Approved', 'Done', 'Cancelled'].includes(t.status);
+    const normalizedStatuses = tasksList.map(t => ({ ...t, status: normalizeTaskStatus(t.status) }));
+    const pendingTasks = normalizedStatuses.filter(t => ['Backlog', 'To Do'].includes(t.status)).length;
+    const inProgressTasks = normalizedStatuses.filter(t => t.status === 'In Progress').length;
+    const underReviewTasks = normalizedStatuses.filter(t => t.status === 'In Review').length;
+    const completedTasks = normalizedStatuses.filter(t => ['Approved', 'Completed'].includes(t.status)).length;
+    const overdueTasks = normalizedStatuses.filter(t => {
+      const isComplete = ['Approved', 'Completed', 'Cancelled'].includes(t.status);
       return !isComplete && t.dueDate && t.dueDate < todayStr;
     }).length;
 
@@ -182,13 +184,14 @@ router.get('/employee-performance', authenticateToken, async (req: AuthRequest, 
         return (empName && assigned.includes(empName)) || (eId && assigned.includes(eId));
       });
 
-      const total = empTasks.length;
-      const completed = empTasks.filter(t => ['Completed', 'Approved', 'Done'].includes(t.status)).length;
-      const inProgress = empTasks.filter(t => t.status === 'In Progress').length;
-      const pending = empTasks.filter(t => ['Assigned', 'Accepted', 'To Do', 'Backlog'].includes(t.status)).length;
-      const underReview = empTasks.filter(t => ['Under Review', 'In Review'].includes(t.status)).length;
-      const overdue = empTasks.filter(t => {
-        const isDone = ['Completed', 'Approved', 'Done', 'Cancelled'].includes(t.status);
+      const empNormalized = empTasks.map(t => ({ ...t, status: normalizeTaskStatus(t.status) }));
+      const total = empNormalized.length;
+      const completed = empNormalized.filter(t => ['Approved', 'Completed'].includes(t.status)).length;
+      const inProgress = empNormalized.filter(t => t.status === 'In Progress').length;
+      const pending = empNormalized.filter(t => ['Backlog', 'To Do'].includes(t.status)).length;
+      const underReview = empNormalized.filter(t => t.status === 'In Review').length;
+      const overdue = empNormalized.filter(t => {
+        const isDone = ['Approved', 'Completed', 'Cancelled'].includes(t.status);
         return !isDone && t.dueDate && t.dueDate < todayStr;
       }).length;
 

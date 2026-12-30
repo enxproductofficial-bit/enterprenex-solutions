@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest, isDirectorUser, isHrUser, isManagerUser } from '../middleware/auth';
 import { validateSafeDocumentUrl } from '../middleware/security';
+import { getIstDateString } from '../utils/istTime';
+import { isValidTaskStatusInput, normalizeTaskStatus } from '../utils/taskStatus';
 import {
   notifyTaskAssigned,
   notifyTaskCompletedSubmitted,
@@ -42,6 +44,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response): Prom
 
     const formatted = tasks.map(t => ({
       ...t,
+      status: normalizeTaskStatus(t.status),
       subtasks: t.subtasksJson ? JSON.parse(t.subtasksJson) : [],
       tags: t.tagsJson ? JSON.parse(t.tagsJson) : [],
       attachments: t.attachmentsJson ? JSON.parse(t.attachmentsJson) : [],
@@ -75,8 +78,14 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
       return;
     }
 
+    if (data.status !== undefined && !isValidTaskStatusInput(data.status)) {
+      res.status(400).json({ error: 'Invalid task status. Must be one of the canonical 9-stage Kanban statuses.' });
+      return;
+    }
+
     const assignedByRole = isDirector ? 'Director' : (user?.role === 'HR Manager' ? 'HR' : 'Project Manager');
     const assignedByName = user?.name || (isDirector ? 'Managing Director' : 'HR Lead');
+    const normalizedInitialStatus = data.status ? normalizeTaskStatus(data.status) : 'To Do';
 
     const task = await prisma.task.create({
       data: {
@@ -90,8 +99,8 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response): Pro
         assignedByRole,
         reviewer: data.reviewer || (isDirector ? 'Managing Director' : assignedByName),
         priority: data.priority || 'Medium',
-        status: data.status || 'Assigned',
-        startDate: data.startDate || new Date().toISOString().split('T')[0],
+        status: normalizedInitialStatus,
+        startDate: data.startDate || getIstDateString(),
         dueDate: data.dueDate,
         estimatedHours: Number(data.estimatedHours || 8),
         tagsJson: JSON.stringify(data.tags || ['Enterprise Task', data.department || 'Operations']),
@@ -160,7 +169,7 @@ router.post('/:id/submit', authenticateToken, async (req: AuthRequest, res: Resp
     const updated = await prisma.task.update({
       where: { id },
       data: {
-        status: 'Under Review',
+        status: 'In Review',
         completionRemarks: completionRemarks || 'Task completed and submitted for review.',
         supportingDocumentsJson: JSON.stringify(supportingDocuments || []),
         submittedAt: new Date()
@@ -229,7 +238,7 @@ router.post('/:id/director-review', authenticateToken, async (req: AuthRequest, 
     }
 
     const isApprove = action === 'Approve';
-    const newStatus = isApprove ? 'Completed' : 'Rejected';
+    const newStatus = isApprove ? 'Completed' : 'Revision Required';
 
     const updated = await prisma.task.update({
       where: { id },
@@ -305,7 +314,7 @@ router.put('/:id/reassign', authenticateToken, async (req: AuthRequest, res: Res
         assignedTo,
         dueDate: dueDate || task.dueDate,
         priority: priority || task.priority,
-        status: 'Assigned',
+        status: 'To Do',
         reviewNotes: notes ? `Reassigned by ${user?.name}: ${notes}` : task.reviewNotes
       }
     });
@@ -582,8 +591,15 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
       return;
     }
 
-    // Rule: General employees cannot mark tasks as Completed without review
-    if (updates.status && (updates.status === 'Completed' || updates.status === 'Approved')) {
+    if (updates.status !== undefined && !isValidTaskStatusInput(updates.status)) {
+      res.status(400).json({ error: 'Invalid task status. Must be one of the canonical 9-stage Kanban statuses.' });
+      return;
+    }
+
+    const normalizedNextStatus = updates.status !== undefined ? normalizeTaskStatus(updates.status) : undefined;
+
+    // Rule: General employees cannot mark tasks as Approved or Completed without review
+    if (normalizedNextStatus && (normalizedNextStatus === 'Completed' || normalizedNextStatus === 'Approved')) {
       if (!isDirectorOrManager) {
         res.status(403).json({
           error: 'Access forbidden: Only HR, Project Managers, or Directors can approve and mark tasks as Completed.'
@@ -597,7 +613,7 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response): P
       data: {
         title: isDirectorOrManager && updates.title !== undefined ? updates.title : task.title,
         description: isDirectorOrManager && updates.description !== undefined ? updates.description : task.description,
-        status: updates.status || task.status,
+        status: normalizedNextStatus || normalizeTaskStatus(task.status),
         dueDate: isDirectorOrManager && updates.dueDate !== undefined ? updates.dueDate : task.dueDate,
         startDate: isDirectorOrManager && updates.startDate !== undefined ? updates.startDate : task.startDate,
         priority: isDirectorOrManager && updates.priority !== undefined ? updates.priority : task.priority,

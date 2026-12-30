@@ -3399,7 +3399,7 @@ export const TeamPage: React.FC = () => {
       {tab === 'workload' && (() => {
         const totalCapacityHours = employees.length * 40;
         const totalAssignedHours = tasks
-          .filter(t => t.status !== 'Done')
+          .filter(t => t.status !== 'Completed' && t.status !== 'Cancelled')
           .reduce((sum, t) => sum + (t.estimatedHours || 8), 0);
         const overallUtilization = Math.round((totalAssignedHours / (totalCapacityHours || 1)) * 100);
 
@@ -3476,7 +3476,7 @@ export const TeamPage: React.FC = () => {
                       const empNameLower = (emp.name || '').toLowerCase();
                       const empId = emp.employeeId || emp.id || '';
                       const empTasks = (tasks || []).filter(t => {
-                        if (!t || t.status === 'Done') return false;
+                        if (!t || t.status === 'Completed' || t.status === 'Cancelled') return false;
                         const assignedLower = (t.assignedTo || '').toLowerCase();
                         return (empNameLower && assignedLower.includes(empNameLower)) || (empId && (t.assignedTo || '').includes(empId));
                       });

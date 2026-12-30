@@ -134,7 +134,7 @@ async function syncActiveSystemAlerts() {
 
     // 3. Tasks Under Review
     const reviewTasks = await prisma.task.findMany({
-      where: { status: 'Under Review' },
+      where: { status: { in: ['In Review', 'Under Review'] } },
       take: 5
     });
     for (const task of reviewTasks) {

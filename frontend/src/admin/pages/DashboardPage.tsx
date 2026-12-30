@@ -1654,7 +1654,7 @@ export const DashboardPage: React.FC = () => {
           onReviewTask={(id, dec, n) => {
             reviewTask(id, dec, n);
             if (selectedTaskForPreview) {
-              setSelectedTaskForPreview({ ...selectedTaskForPreview, status: dec === 'Approved' ? 'Approved' : 'Changes Required' });
+              setSelectedTaskForPreview({ ...selectedTaskForPreview, status: dec === 'Approved' ? 'Completed' : 'Revision Required' });
             }
           }}
           onRequestRework={(id) => {

@@ -60,13 +60,13 @@ export const ProjectPreviewDrawer: React.FC<ProjectPreviewDrawerProps> = ({
 
   const { tasks } = useAdmin();
 
-  const linkedTasks = tasks.filter(t => 
-    t.projectId === project.id || 
+  const linkedTasks = tasks.filter(t =>
+    t.projectId === project.id ||
     (t.projectName && t.projectName.toLowerCase() === project.title.toLowerCase()) ||
     (project.id === 'proj-enx-money' && ((t.projectName || '').toLowerCase().includes('enx') || (t.title || '').toLowerCase().includes('enx'))) ||
     (project.id === 'proj-granthsetu' && ((t.projectName || '').toLowerCase().includes('granth') || (t.title || '').toLowerCase().includes('granth')))
   );
-  const completedTasksCount = linkedTasks.filter(t => t.status === 'Completed' || t.status === 'Done').length;
+  const completedTasksCount = linkedTasks.filter(t => t.status === 'Completed' || t.status === 'Approved').length;
 
   const clientPhone = client?.primaryContact?.phone || '+91-9876543210';
   const clientEmail = client?.primaryContact?.email || '';
@@ -96,13 +96,12 @@ export const ProjectPreviewDrawer: React.FC<ProjectPreviewDrawerProps> = ({
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
               <span className="adm-badge adm-badge-primary">{project.serviceCategory}</span>
               <span
-                className={`adm-badge ${
-                  project.priority === 'Critical'
+                className={`adm-badge ${project.priority === 'Critical'
                     ? 'adm-badge-danger'
                     : project.priority === 'High'
-                    ? 'adm-badge-warning'
-                    : 'adm-badge-neutral'
-                }`}
+                      ? 'adm-badge-warning'
+                      : 'adm-badge-neutral'
+                  }`}
               >
                 {project.priority} Priority
               </span>

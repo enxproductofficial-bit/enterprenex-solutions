@@ -214,6 +214,26 @@ class ApiClient {
     });
   }
 
+  async updateTask(taskId: string, updates: any) {
+    return this.request<{ task: any }>(`/tasks/${taskId}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async deleteTask(taskId: string) {
+    return this.request<{ message: string }>(`/tasks/${taskId}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async addTaskComment(taskId: string, text: string) {
+    return this.request<{ comment: any }>(`/tasks/${taskId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ text })
+    });
+  }
+
   async logTaskTime(taskId: string, hours: number, sessionMinutes?: number, activityNote?: string) {
     return this.request(`/tasks/${taskId}/log-time`, {
       method: 'PUT',
@@ -221,10 +241,21 @@ class ApiClient {
     });
   }
 
+  async getTimesheets(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request<{ sessions: any[]; summary: any }>(`/tasks/timesheets${qs ? `?${qs}` : ''}`);
+  }
+
   async reviewTask(taskId: string, action: 'submit' | 'approve' | 'rework', notes?: string) {
-    return this.request(`/tasks/${taskId}/review`, {
-      method: 'PUT',
-      body: JSON.stringify({ action, notes })
+    if (action === 'submit') {
+      return this.request(`/tasks/${taskId}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ completionRemarks: notes })
+      });
+    }
+    return this.request(`/tasks/${taskId}/director-review`, {
+      method: 'POST',
+      body: JSON.stringify({ action: action === 'approve' ? 'Approve' : 'Reject', remarks: notes })
     });
   }
 

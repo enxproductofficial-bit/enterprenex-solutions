@@ -123,7 +123,7 @@ export interface AdminContextType {
   updateTask: (id: string, updates: Partial<Task>) => void;
   updateTaskStatus: (id: string, status: TaskColumn) => void;
   submitTaskForReview: (taskId: string, notes?: string) => void;
-  reviewTask: (taskId: string, decision: 'Approved' | 'Changes Required', notes?: string) => void;
+  reviewTask: (taskId: string, decision: 'Approved' | 'Revision Required', notes?: string) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   addTaskComment: (taskId: string, text: string) => void;
   logTaskTime: (taskId: string, hours: number) => void;
