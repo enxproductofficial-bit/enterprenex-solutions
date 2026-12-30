@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.requireRole = exports.hasAnyRole = exports.resolveCanonicalUserRole = exports.isFinanceUser = exports.isManagerUser = exports.isHrUser = exports.isDirectorUser = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.isTokenRevoked = exports.revokeSessionToken = exports.SESSION_COOKIE_MAX_AGE_MS = exports.JWT_SECRET = void 0;
+exports.requireRole = exports.hasAnyRole = exports.resolveCanonicalUserRole = exports.isFinanceUser = exports.isManagerUser = exports.isHrUser = exports.isDirectorUser = exports.optionalAuth = exports.authenticateToken = exports.verifyActiveSessionToken = exports.extractTokenFromRequest = exports.signAuthToken = exports.computePasswordSignature = exports.isTokenRevoked = exports.revokeSessionToken = exports.extractJtiFromToken = exports.SESSION_COOKIE_MAX_AGE_MS = exports.JWT_SECRET = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const dotenv_1 = __importDefault(require("dotenv"));
@@ -41,6 +41,18 @@ const pruneRevokedTokens = () => {
         }
     }
 };
+const extractJtiFromToken = (token) => {
+    if (!token)
+        return undefined;
+    try {
+        const decoded = jsonwebtoken_1.default.decode(token);
+        return decoded?.jti ? String(decoded.jti) : undefined;
+    }
+    catch {
+        return undefined;
+    }
+};
+exports.extractJtiFromToken = extractJtiFromToken;
 /**
  * Revoke a JWT session token until its natural expiration timestamp.
  */
@@ -61,6 +73,13 @@ const revokeSessionToken = (token) => {
                     where: { jti },
                     update: { expiresAt: new Date(expMs) },
                     create: { jti, userId: decoded.id ? String(decoded.id) : null, expiresAt: new Date(expMs) }
+                }).catch(() => { });
+            }
+            const userSessionModel = db_1.prisma?.userSession;
+            if (userSessionModel?.updateMany) {
+                userSessionModel.updateMany({
+                    where: { jti, revokedAt: null },
+                    data: { revokedAt: new Date() }
                 }).catch(() => { });
             }
         }
@@ -152,6 +171,25 @@ const verifyActiveSessionToken = async (token) => {
     if (verified.jti && (await isTokenRevokedPersistent(String(verified.jti)))) {
         throw new Error('Session invalidated: User has logged out. Please sign in again.');
     }
+    if (verified.jti) {
+        const userSessionModel = db_1.prisma?.userSession;
+        if (userSessionModel?.findUnique) {
+            const sessionRow = await userSessionModel.findUnique({
+                where: { jti: String(verified.jti) },
+                select: { revokedAt: true, lastActiveAt: true }
+            }).catch(() => null);
+            if (sessionRow?.revokedAt) {
+                revokedTokenStore.set(String(verified.jti), Date.now() + exports.SESSION_COOKIE_MAX_AGE_MS);
+                throw new Error('Session revoked: Signed out from security settings.');
+            }
+            if (sessionRow && Date.now() - new Date(sessionRow.lastActiveAt).getTime() > 60_000) {
+                userSessionModel.update({
+                    where: { jti: String(verified.jti) },
+                    data: { lastActiveAt: new Date() }
+                }).catch(() => { });
+            }
+        }
+    }
     const user = await db_1.prisma.user.findUnique({
         where: { id: String(verified.id) },
         select: {
@@ -211,6 +249,7 @@ const verifyActiveSessionToken = async (token) => {
     }
     return {
         id: user.id,
+        jti: verified.jti ? String(verified.jti) : undefined,
         email: user.email,
         role: user.role,
         name: user.name,

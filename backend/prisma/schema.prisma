@@ -644,3 +644,91 @@ model CmsSetting {
   updatedBy   String?
   updatedAt   DateTime @updatedAt
 }
+
+// 25. EWMS Portal User Preferences & Security Profile
+model UserPreference {
+  id                        String   @id @default(uuid())
+  userId                    String   @unique
+  language                  String   @default("en")
+  theme                     String   @default("light")
+  timezone                  String   @default("Asia/Kolkata")
+  dateFormat                String   @default("DD/MM/YYYY")
+  timeFormat                String   @default("12h")
+  weekStart                 String   @default("Monday")
+  notificationsJson         String   @default("{\"taskAssigned\":true,\"taskDeadline\":true,\"taskCompleted\":true,\"hrAnnouncements\":true,\"attendanceReminders\":true,\"systemUpdates\":true}")
+  fontSize                  String   @default("medium")
+  reducedMotion             Boolean  @default(false)
+  highContrast              Boolean  @default(false)
+  density                   String   @default("comfortable")
+  twoFactorEnabled          Boolean  @default(false)
+  twoFactorSecretEnc        String?
+  twoFactorPendingSecretEnc String?
+  twoFactorBackupHashesJson String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+}
+
+// 26. Active Authenticated Device Sessions
+model UserSession {
+  id           String    @id @default(uuid())
+  jti          String    @unique
+  userId       String
+  ipAddress    String
+  userAgent    String
+  deviceLabel  String
+  lastActiveAt DateTime  @default(now())
+  revokedAt    DateTime?
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+// 27. Security Login History Audit Trail
+model LoginEvent {
+  id            String   @id @default(uuid())
+  userId        String?
+  identifier    String
+  email         String?
+  ipAddress     String
+  userAgent     String
+  deviceLabel   String
+  status        String
+  reason        String?
+  twoFactorUsed Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([email, createdAt])
+}
+
+// 28. Corporate Policies & Employee Handbook (Read-Only for Staff, Editable by HR/Director)
+model CompanyPolicy {
+  id            String   @id @default(uuid())
+  slug          String   @unique
+  title         String
+  category      String
+  summary       String
+  content       String
+  version       String   @default("1.0")
+  updatedBy     String
+  updatedByRole String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// 29. Role-Scoped Portal Settings (Director Security Config & Department Head Preferences)
+model PortalSetting {
+  id            String   @id @default(uuid())
+  key           String   @unique
+  scope         String   @default("company")
+  department    String?
+  payloadJson   String
+  updatedBy     String
+  updatedByRole String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([scope, department])
+}

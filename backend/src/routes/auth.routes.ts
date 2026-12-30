@@ -1,15 +1,30 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../db';
 import {
+  JWT_SECRET,
   authenticateToken,
   AuthRequest,
   signAuthToken,
+  extractJtiFromToken,
   extractTokenFromRequest,
   revokeSessionToken,
   resolveCanonicalUserRole,
+  isDirectorUser,
+  isHrUser,
+  isManagerUser,
+  isFinanceUser,
   SESSION_COOKIE_MAX_AGE_MS
 } from '../middleware/auth';
+import {
+  decryptSecret,
+  verifyTotpCode,
+  hashBackupCode,
+  parseDeviceLabel,
+  getOrCreateUserPreference,
+  sanitizePreferenceRecord
+} from '../services/preferences.service';
 import { sendAdminPasswordResetEmail } from '../services/email.service';
 import {
   loginIpRateLimiter,
@@ -27,6 +42,159 @@ import {
 const router = Router();
 
 const GENERIC_AUTH_ERROR = 'Invalid credentials. Please verify your official email or 12-digit Employee ID, and password.';
+
+const resolveClientIp = (req: Request): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  return typeof forwarded === 'string'
+    ? forwarded.split(',')[0].trim()
+    : req.ip || req.socket.remoteAddress || '127.0.0.1';
+};
+
+const createSessionAndLoginLog = async (
+  req: Request,
+  user: { id: string; email: string; employeeId?: string | null },
+  token: string,
+  twoFactorUsed = false
+): Promise<void> => {
+  const ipAddress = resolveClientIp(req);
+  const userAgent = String(req.headers['user-agent'] || 'Unknown');
+  const deviceLabel = parseDeviceLabel(userAgent);
+  const jti = extractJtiFromToken(token);
+
+  try {
+    if (jti) {
+      await prisma.userSession.create({
+        data: {
+          jti,
+          userId: user.id,
+          ipAddress,
+          userAgent,
+          deviceLabel,
+          lastActiveAt: new Date(),
+          expiresAt: new Date(Date.now() + SESSION_COOKIE_MAX_AGE_MS)
+        }
+      });
+    }
+    await prisma.loginEvent.create({
+      data: {
+        userId: user.id,
+        identifier: user.employeeId || user.email,
+        email: user.email,
+        ipAddress,
+        userAgent,
+        deviceLabel,
+        status: 'SUCCESS',
+        twoFactorUsed
+      }
+    });
+  } catch {
+    // Non-blocking audit persistence
+  }
+};
+
+const createFailureLoginLog = async (
+  req: Request,
+  identifier: string,
+  user: { id?: string; email?: string } | null,
+  status: 'FAILED_PASSWORD' | 'FAILED_2FA' | 'LOCKED',
+  reason: string
+): Promise<void> => {
+  const ipAddress = resolveClientIp(req);
+  const userAgent = String(req.headers['user-agent'] || 'Unknown');
+  const deviceLabel = parseDeviceLabel(userAgent);
+  try {
+    await prisma.loginEvent.create({
+      data: {
+        userId: user?.id || null,
+        identifier,
+        email: user?.email || null,
+        ipAddress,
+        userAgent,
+        deviceLabel,
+        status,
+        reason,
+        twoFactorUsed: false
+      }
+    });
+  } catch {
+    // Non-blocking audit persistence
+  }
+};
+
+const verifyUserTwoFactor = async (
+  userId: string,
+  rawCode?: string
+): Promise<{ required: boolean; verified: boolean }> => {
+  const pref = await prisma.userPreference.findUnique({ where: { userId } });
+  if (!pref || !pref.twoFactorEnabled || !pref.twoFactorSecretEnc) {
+    return { required: false, verified: true };
+  }
+
+  const cleanCode = String(rawCode || '').trim();
+  if (!cleanCode) {
+    return { required: true, verified: false };
+  }
+
+  const plainSecret = decryptSecret(pref.twoFactorSecretEnc);
+  if (plainSecret && verifyTotpCode(plainSecret, cleanCode)) {
+    return { required: true, verified: true };
+  }
+
+  // Fallback: single-use hashed recovery code
+  if (pref.twoFactorBackupHashesJson) {
+    try {
+      const hashes: string[] = JSON.parse(pref.twoFactorBackupHashesJson);
+      const candidateHash = hashBackupCode(cleanCode);
+      const matchIdx = hashes.findIndex(h => h === candidateHash);
+      if (matchIdx !== -1) {
+        const remaining = hashes.filter((_, idx) => idx !== matchIdx);
+        await prisma.userPreference.update({
+          where: { userId },
+          data: { twoFactorBackupHashesJson: JSON.stringify(remaining) }
+        });
+        return { required: true, verified: true };
+      }
+    } catch {
+      // ignore malformed backup JSON
+    }
+  }
+
+  return { required: true, verified: false };
+};
+
+const buildPermissionsSummary = (user: {
+  role: string;
+  department?: string | null;
+  email: string;
+}) => {
+  const director = isDirectorUser(user);
+  const hr = isHrUser(user);
+  const manager = isManagerUser(user);
+  const finance = isFinanceUser(user);
+
+  const scopes: string[] = ['Personal Workspace & Preferences', 'Account Security & 2FA', 'Read Company Policies'];
+  if (director) {
+    scopes.push('Company-Wide Settings & Security Config', 'Edit Company Policies', 'Department Management', 'Full Audit & Financial Governance');
+  } else {
+    if (hr) {
+      scopes.push('HR Preferences & Employee Onboarding', 'Edit Company Policies');
+    }
+    if (manager) {
+      scopes.push(`${user.department || 'Department'} Settings & Team Oversight`);
+    }
+    if (finance) {
+      scopes.push('Invoicing & Financial Governance');
+    }
+  }
+
+  return {
+    scopeLevel: director ? 'Director / Super Admin' : hr ? 'HR Administration' : manager ? 'Department Head' : 'Employee / Intern',
+    canEditCompanySecurity: director,
+    canEditCompanyPolicies: director || hr,
+    canEditDepartmentSettings: director || manager,
+    scopes
+  };
+};
 
 /**
  * Normalizes identifier and generates prefix/padding variations
@@ -250,6 +418,7 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
       if (!validPassword) {
         const failResult = await recordFailedLogin(normalizedLoginId, clientIp);
         if (failResult.isLocked) {
+          await createFailureLoginLog(req, normalizedLoginId, user, 'LOCKED', 'Account locked after failed attempts');
           res.set('Retry-After', String(failResult.retryAfterSeconds));
           res.status(429).json({
             error: 'Account Temporarily Restricted',
@@ -258,12 +427,40 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
             retryAfter: failResult.retryAfterSeconds
           });
         } else {
+          await createFailureLoginLog(req, normalizedLoginId, user, 'FAILED_PASSWORD', 'Invalid password');
           res.status(401).json({
             error: GENERIC_AUTH_ERROR,
             remainingAttempts: failResult.remainingAttempts,
             attemptsRemaining: failResult.remainingAttempts
           });
         }
+        return;
+      }
+
+      // Check Two-Factor Authentication before issuing full session JWT
+      const supplied2faCode = String(
+        req.body.totpCode || req.body.twoFactorCode || req.body.backupCode || ''
+      ).trim();
+      const twoFactorResult = await verifyUserTwoFactor(user.id, supplied2faCode);
+      if (twoFactorResult.required && !twoFactorResult.verified) {
+        if (supplied2faCode) {
+          await createFailureLoginLog(req, normalizedLoginId, user, 'FAILED_2FA', 'Invalid 2FA verification code');
+          res.status(401).json({
+            error: 'Invalid 2FA authenticator or backup recovery code.',
+            requires2FA: true
+          });
+          return;
+        }
+        const tempToken = jwt.sign(
+          { purpose: '2fa_challenge', userId: user.id },
+          JWT_SECRET,
+          { expiresIn: '5m' }
+        );
+        res.json({
+          requires2FA: true,
+          tempToken,
+          message: 'Two-factor authentication verification required.'
+        });
         return;
       }
 
@@ -321,6 +518,8 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
         data: { lastLogin: new Date() }
       }).catch(() => {});
 
+      await createSessionAndLoginLog(req, user, token, Boolean(twoFactorResult.required));
+
       res.json({
         message: mustChangePassword ? 'Password setup required' : 'Login successful',
         token,
@@ -331,6 +530,77 @@ router.post('/login', loginIpRateLimiter, async (req: Request, res: Response): P
   } catch (error: any) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Server authentication failed: ' + error.message });
+  }
+});
+
+// POST /api/auth/verify-2fa (Second Step of 2FA Login Challenge)
+router.post('/verify-2fa', loginIpRateLimiter, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const tempToken = String(req.body.tempToken || '').trim();
+    const code = String(req.body.code || req.body.totpCode || '').trim();
+    if (!tempToken || !code) {
+      res.status(400).json({ error: 'Verification token and 6-digit code (or backup code) are required.' });
+      return;
+    }
+
+    let decoded: any;
+    try {
+      decoded = jwt.verify(tempToken, JWT_SECRET);
+    } catch {
+      res.status(401).json({ error: '2FA challenge session expired or invalid. Please sign in again.' });
+      return;
+    }
+
+    if (decoded?.purpose !== '2fa_challenge' || !decoded?.userId) {
+      res.status(401).json({ error: 'Invalid 2FA verification token.' });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: String(decoded.userId) } });
+    if (!user || user.status !== 'Active') {
+      res.status(403).json({ error: 'Account is inactive or portal access has been revoked.' });
+      return;
+    }
+
+    const twoFactorResult = await verifyUserTwoFactor(user.id, code);
+    if (!twoFactorResult.verified) {
+      await createFailureLoginLog(req, user.employeeId || user.email, user, 'FAILED_2FA', 'Invalid 2FA code on challenge');
+      res.status(401).json({ error: 'Invalid authenticator or backup recovery code.' });
+      return;
+    }
+
+    const clientIp = resolveClientIp(req);
+    await recordSuccessfulLogin(user.email.toLowerCase(), clientIp);
+
+    let mustChangePassword = Boolean(user.mustChangePassword);
+    if (!mustChangePassword && user.employeeId) {
+      const emp = await prisma.employee.findUnique({ where: { employeeId: user.employeeId } });
+      if (emp?.mustChangePassword) mustChangePassword = true;
+    }
+
+    const token = signAuthToken(user, mustChangePassword);
+    res.cookie('ewms_session', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: SESSION_COOKIE_MAX_AGE_MS
+    });
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLogin: new Date() }
+    }).catch(() => {});
+
+    await createSessionAndLoginLog(req, user, token, true);
+
+    res.json({
+      message: mustChangePassword ? 'Password setup required' : '2FA verified. Login successful',
+      token,
+      mustChangePassword,
+      user: sanitizeStaffUser(user)
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Failed to verify 2FA challenge: ' + error.message });
   }
 });
 
@@ -550,6 +820,7 @@ router.post('/change-password', authenticateToken, async (req: AuthRequest, res:
       sameSite: 'lax',
       maxAge: SESSION_COOKIE_MAX_AGE_MS
     });
+    await createSessionAndLoginLog(req, updatedUser, token, false);
 
     res.json({
       message: 'Password successfully updated! Workspace unlocked.',
@@ -1429,7 +1700,7 @@ router.post('/activate', loginIpRateLimiter, async (req: Request, res: Response)
   }
 });
 
-// GET /api/auth/me (Current Authenticated User)
+// GET /api/auth/me (Current Authenticated User + Preferences + Permissions Summary)
 router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.user?.id) {
@@ -1447,7 +1718,8 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
         employeeId: true,
         avatar: true,
         department: true,
-        status: true
+        status: true,
+        lastLogin: true
       }
     });
 
@@ -1456,7 +1728,14 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
       return;
     }
 
-    res.json({ user });
+    const pref = await getOrCreateUserPreference(user.id);
+
+    res.json({
+      user,
+      currentSessionJti: req.user.jti || null,
+      preferences: sanitizePreferenceRecord(pref),
+      permissionsSummary: buildPermissionsSummary(user)
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

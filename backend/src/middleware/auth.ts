@@ -22,6 +22,7 @@ export const JWT_SECRET = resolveJwtSecret();
 
 export interface AuthenticatedUser {
   id: string;
+  jti?: string;
   email: string;
   role: string;
   name: string;
@@ -56,6 +57,16 @@ const pruneRevokedTokens = (): void => {
   }
 };
 
+export const extractJtiFromToken = (token?: string): string | undefined => {
+  if (!token) return undefined;
+  try {
+    const decoded = jwt.decode(token) as any;
+    return decoded?.jti ? String(decoded.jti) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Revoke a JWT session token until its natural expiration timestamp.
  */
@@ -75,6 +86,13 @@ export const revokeSessionToken = (token?: string): void => {
           where: { jti },
           update: { expiresAt: new Date(expMs) },
           create: { jti, userId: decoded.id ? String(decoded.id) : null, expiresAt: new Date(expMs) }
+        }).catch(() => {});
+      }
+      const userSessionModel = (prisma as any)?.userSession;
+      if (userSessionModel?.updateMany) {
+        userSessionModel.updateMany({
+          where: { jti, revokedAt: null },
+          data: { revokedAt: new Date() }
         }).catch(() => {});
       }
     }
@@ -181,6 +199,26 @@ export const verifyActiveSessionToken = async (token: string): Promise<Authentic
     throw new Error('Session invalidated: User has logged out. Please sign in again.');
   }
 
+  if (verified.jti) {
+    const userSessionModel = (prisma as any)?.userSession;
+    if (userSessionModel?.findUnique) {
+      const sessionRow = await userSessionModel.findUnique({
+        where: { jti: String(verified.jti) },
+        select: { revokedAt: true, lastActiveAt: true }
+      }).catch(() => null);
+      if (sessionRow?.revokedAt) {
+        revokedTokenStore.set(String(verified.jti), Date.now() + SESSION_COOKIE_MAX_AGE_MS);
+        throw new Error('Session revoked: Signed out from security settings.');
+      }
+      if (sessionRow && Date.now() - new Date(sessionRow.lastActiveAt).getTime() > 60_000) {
+        userSessionModel.update({
+          where: { jti: String(verified.jti) },
+          data: { lastActiveAt: new Date() }
+        }).catch(() => {});
+      }
+    }
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: String(verified.id) },
     select: {
@@ -248,6 +286,7 @@ export const verifyActiveSessionToken = async (token: string): Promise<Authentic
 
   return {
     id: user.id,
+    jti: verified.jti ? String(verified.jti) : undefined,
     email: user.email,
     role: user.role,
     name: user.name,

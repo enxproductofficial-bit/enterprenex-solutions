@@ -35,6 +35,7 @@ import auditRoutes from './routes/audit.routes';
 import clientRoutes from './routes/client.routes';
 import serviceRoutes from './routes/service.routes';
 import cmsRoutes from './routes/cms.routes';
+import settingsRoutes from './routes/settings.routes';
 import { initSocketService } from './services/socket.service';
 import { securityHeaders, sanitizeInputs, rateLimiter, globalErrorHandler, corsOriginValidator } from './middleware/security';
 import { prisma } from './db';
@@ -331,6 +332,7 @@ app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/clients', clientRoutes);
 app.use('/api/v1/services', serviceRoutes);
 app.use('/api/v1/cms', cmsRoutes);
+app.use('/api/v1/settings', settingsRoutes);
 
 // ── Backwards-Compatible /api/ Routes Aliasing ──
 app.use('/api/auth', authRoutes);
@@ -359,6 +361,7 @@ app.use('/api/audit-logs', auditRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/cms', cmsRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Global Error Handler & Crash Boundary
 app.use(globalErrorHandler);

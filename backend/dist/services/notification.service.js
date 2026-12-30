@@ -3,8 +3,43 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.notifyTaskReviewed = exports.notifyTaskCompletedSubmitted = exports.notifyTaskSubmitted = exports.notifyTaskAssigned = exports.notifyAccountActivated = exports.notifyOfferResponse = exports.notifyOfferSent = exports.notifyOfferReviewed = exports.notifyOfferPendingApproval = exports.notifyEmployeeApproved = exports.notifyNewEmployeeRegistered = exports.emitNotification = exports.createNotification = void 0;
 const db_1 = require("../db");
 const socket_service_1 = require("./socket.service");
+const preferences_service_1 = require("./preferences.service");
+const isNotificationAllowedForRecipient = async (params) => {
+    if (!params.recipientEmail && !params.recipientEmployeeId) {
+        return true;
+    }
+    try {
+        const targetUser = await db_1.prisma.user.findFirst({
+            where: {
+                OR: [
+                    ...(params.recipientEmail ? [{ email: params.recipientEmail }] : []),
+                    ...(params.recipientEmployeeId ? [{ employeeId: params.recipientEmployeeId }] : [])
+                ]
+            },
+            select: { id: true }
+        });
+        if (!targetUser)
+            return true;
+        const pref = await db_1.prisma.userPreference.findUnique({
+            where: { userId: targetUser.id },
+            select: { notificationsJson: true }
+        });
+        if (!pref)
+            return true;
+        const parsed = (0, preferences_service_1.safeParseNotificationPrefs)(pref.notificationsJson);
+        const key = (0, preferences_service_1.mapNotificationTypeToPrefKey)(params.type);
+        return parsed[key] !== false;
+    }
+    catch {
+        return true;
+    }
+};
 const createNotification = async (params) => {
     try {
+        const allowed = await isNotificationAllowedForRecipient(params);
+        if (!allowed) {
+            return null;
+        }
         const notif = await db_1.prisma.ewmsNotification.create({
             data: {
                 type: params.type,

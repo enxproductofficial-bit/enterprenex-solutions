@@ -2288,3 +2288,269 @@
   outline: 2px solid #2468C0;
   outline-offset: 2px;
 }
+
+/* ── Dark Enterprise Mode (Overrides Light Defaults Consistently Under .ewms-app.theme-dark) ── */
+.ewms-app.theme-dark {
+  --adm-bg: #0B0F17;
+  --adm-surface: #111827;
+  --adm-surface-hover: #1E293B;
+  --adm-surface-active: rgba(36, 104, 192, 0.22);
+  --adm-border: #1F2937;
+  --adm-border-light: #334155;
+  --adm-text: #F8FAFC;
+  --adm-text-muted: #CBD5E1;
+  --adm-text-dim: #94A3B8;
+  --adm-primary-soft: rgba(59, 130, 246, 0.16);
+}
+
+.ewms-app.adm-app.theme-dark,
+.ewms-app.theme-dark .adm-content,
+.ewms-app.theme-dark .adm-main-wrapper {
+  background-color: #0B0F17 !important;
+  color: #F8FAFC !important;
+}
+
+.ewms-app.theme-dark .adm-page-title-group h1,
+.ewms-app.theme-dark h1.ewms-page-title,
+.ewms-app.theme-dark .ewms-welcome-title,
+.ewms-app.theme-dark h2,
+.ewms-app.theme-dark .ewms-section-heading,
+.ewms-app.theme-dark .adm-card-title,
+.ewms-app.theme-dark .adm-kpi-label,
+.ewms-app.theme-dark .ewms-card-title,
+.ewms-app.theme-dark .ewms-personal-note,
+.ewms-app.theme-dark .handwritten-note {
+  color: #F8FAFC !important;
+}
+
+.ewms-app.theme-dark .adm-card,
+.ewms-app.theme-dark .adm-kpi-card,
+.ewms-app.theme-dark .adm-modal,
+.ewms-app.theme-dark .adm-table-container,
+.ewms-app.theme-dark .adm-notif-dropdown {
+  background: #111827 !important;
+  color: #F8FAFC !important;
+  border-color: #1F2937 !important;
+}
+
+.ewms-app.theme-dark .ewms-alt-section {
+  background: #161E2E !important;
+  color: #F8FAFC !important;
+  border: 1px solid #1F2937;
+}
+
+.ewms-app.theme-dark .adm-kpi-value {
+  color: #60A5FA !important;
+}
+
+.ewms-app.theme-dark .adm-kpi-footer {
+  color: #94A3B8 !important;
+}
+
+.ewms-app.theme-dark .adm-input,
+.ewms-app.theme-dark .adm-select,
+.ewms-app.theme-dark textarea.adm-input {
+  background: #0F172A !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+
+.ewms-app.theme-dark .adm-table {
+  color: #F1F5F9 !important;
+}
+
+.ewms-app.theme-dark .adm-table th {
+  background: #0F172A !important;
+  color: #CBD5E1 !important;
+  border-bottom-color: #1F2937 !important;
+}
+
+.ewms-app.theme-dark .adm-table td {
+  color: #E2E8F0 !important;
+  border-bottom-color: #1E293B !important;
+}
+
+.ewms-app.theme-dark .adm-table tbody tr:hover {
+  background: #1E293B !important;
+}
+
+.ewms-app.theme-dark .adm-btn-secondary {
+  background: #1E293B !important;
+  color: #93C5FD !important;
+  border-color: #3B82F6 !important;
+}
+
+.ewms-app.theme-dark .adm-btn-secondary:hover {
+  background: #273549 !important;
+}
+
+/* ── Accessibility Preferences Under .ewms-app ── */
+.ewms-app.ewms-font-small {
+  font-size: 13px !important;
+}
+
+.ewms-app.ewms-font-small .adm-table {
+  font-size: 12.5px !important;
+}
+
+.ewms-app.ewms-font-medium {
+  font-size: 15px !important;
+}
+
+.ewms-app.ewms-font-large {
+  font-size: 17px !important;
+}
+
+.ewms-app.ewms-font-large .adm-table {
+  font-size: 15.5px !important;
+}
+
+.ewms-app.ewms-font-large .adm-input,
+.ewms-app.ewms-font-large .adm-select,
+.ewms-app.ewms-font-large .adm-btn {
+  font-size: 16px !important;
+}
+
+.ewms-app.ewms-reduced-motion *,
+.ewms-app.ewms-reduced-motion *::before,
+.ewms-app.ewms-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+.ewms-app.ewms-high-contrast .adm-card,
+.ewms-app.ewms-high-contrast .adm-kpi-card,
+.ewms-app.ewms-high-contrast .adm-table-container,
+.ewms-app.ewms-high-contrast .adm-input,
+.ewms-app.ewms-high-contrast .adm-select,
+.ewms-app.ewms-high-contrast .adm-modal {
+  border-width: 2px !important;
+  border-color: #111111 !important;
+}
+
+.ewms-app.theme-dark.ewms-high-contrast .adm-card,
+.ewms-app.theme-dark.ewms-high-contrast .adm-kpi-card,
+.ewms-app.theme-dark.ewms-high-contrast .adm-table-container,
+.ewms-app.theme-dark.ewms-high-contrast .adm-input,
+.ewms-app.theme-dark.ewms-high-contrast .adm-select,
+.ewms-app.theme-dark.ewms-high-contrast .adm-modal {
+  border-width: 2px !important;
+  border-color: #F8FAFC !important;
+  background: #000000 !important;
+  color: #FFFFFF !important;
+}
+
+.ewms-app.ewms-high-contrast a:focus-visible,
+.ewms-app.ewms-high-contrast button:focus-visible,
+.ewms-app.ewms-high-contrast input:focus-visible,
+.ewms-app.ewms-high-contrast select:focus-visible,
+.ewms-app.ewms-high-contrast textarea:focus-visible {
+  outline: 3px solid #F59E0B !important;
+  outline-offset: 2px !important;
+}
+
+.ewms-app.ewms-density-compact .adm-content {
+  padding: 1.15rem 1.35rem !important;
+}
+
+.ewms-app.ewms-density-compact .adm-card,
+.ewms-app.ewms-density-compact .adm-kpi-card {
+  padding: 0.95rem 1.15rem !important;
+}
+
+.ewms-app.ewms-density-compact .adm-table th,
+.ewms-app.ewms-density-compact .adm-table td {
+  padding: 0.5rem 0.65rem !important;
+}
+
+/* ── EWMS Portal Settings Modal Layout & Responsive Navigation ── */
+.ewms-settings-shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ewms-settings-nav {
+  background: var(--adm-surface-hover, #F2F2F2);
+  border-right: 1px solid var(--adm-border, #E5E7EB);
+  padding: 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-y: auto;
+}
+
+.ewms-app.theme-dark .ewms-settings-nav {
+  background: #0F172A;
+  border-right-color: #1F2937;
+}
+
+.ewms-settings-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--adm-text-muted, #4B5563);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ewms-settings-tab-btn:hover {
+  background: var(--adm-surface, #FFFFFF);
+  color: var(--adm-text, #111111);
+}
+
+.ewms-app.theme-dark .ewms-settings-tab-btn:hover {
+  background: #1E293B;
+  color: #F8FAFC;
+}
+
+.ewms-settings-tab-btn.active {
+  background: #2468C0;
+  color: #FFFFFF !important;
+}
+
+.ewms-settings-panel {
+  padding: 1.35rem 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+@media (max-width: 768px) {
+  .ewms-settings-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .ewms-settings-nav {
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--adm-border, #E5E7EB);
+    padding: 0.65rem 0.85rem;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .ewms-settings-tab-btn {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ewms-settings-panel {
+    padding: 1rem;
+  }
+}

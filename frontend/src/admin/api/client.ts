@@ -64,7 +64,7 @@ class ApiClient {
 
   // 1. Auth Endpoints
   async login(identifier: string, password: string) {
-    const data = await this.request<{ token: string; user: any }>('/auth/login', {
+    const data = await this.request<{ token?: string; user?: any; requires2FA?: boolean; tempToken?: string }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password })
     });
@@ -74,8 +74,126 @@ class ApiClient {
     return data;
   }
 
+  async verify2fa(tempToken: string, code: string) {
+    const data = await this.request<{ token: string; user: any; mustChangePassword?: boolean }>('/auth/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ tempToken, code })
+    });
+    if (data.token) {
+      this.setToken(data.token);
+    }
+    return data;
+  }
+
+  async changePassword(currentPassword: string, newPassword: string, confirmPassword: string) {
+    const data = await this.request<{ message: string; token?: string; user?: any }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+    });
+    if (data.token) {
+      this.setToken(data.token);
+    }
+    return data;
+  }
+
   async getMe() {
-    return this.request<{ user: any }>('/auth/me');
+    return this.request<{ user: any; preferences?: any; permissionsSummary?: any; currentSessionJti?: string | null }>('/auth/me');
+  }
+
+  // 24. Portal Settings, Preferences, 2FA, Sessions, Login History & Company Policies
+  async getMySettings() {
+    return this.request<{
+      preferences: any;
+      sessionInfo: any;
+      roleAccess: { isDirector: boolean; isHr: boolean; isManager: boolean; isEmployee: boolean };
+      companySecurity: any;
+      departmentSettings: any;
+    }>('/settings/me');
+  }
+
+  async updatePreferences(updates: Record<string, any>) {
+    return this.request<{ message: string; preferences: any }>('/settings/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async setup2fa() {
+    return this.request<{ manualKey: string; otpauthUri: string; issuer: string; accountName: string }>('/settings/2fa/setup', {
+      method: 'POST'
+    });
+  }
+
+  async enable2fa(code: string) {
+    return this.request<{ message: string; backupCodes: string[]; preferences: any }>('/settings/2fa/verify-enable', {
+      method: 'POST',
+      body: JSON.stringify({ code })
+    });
+  }
+
+  async disable2fa(currentPassword: string, code: string) {
+    return this.request<{ message: string; preferences: any }>('/settings/2fa/disable', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, code })
+    });
+  }
+
+  async getActiveSessions() {
+    return this.request<{ sessions: any[] }>('/settings/sessions');
+  }
+
+  async revokeSession(sessionId: string) {
+    return this.request<{ message: string }>(`/settings/sessions/${sessionId}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async logoutOtherSessions() {
+    return this.request<{ message: string; revokedCount: number }>('/settings/sessions/logout-others', {
+      method: 'POST'
+    });
+  }
+
+  async getLoginHistory(scope: 'me' | 'all' = 'me') {
+    return this.request<{ history: any[] }>(`/settings/login-history?scope=${scope}`);
+  }
+
+  async getCompanyPolicies() {
+    return this.request<{ canEdit: boolean; policies: any[] }>('/settings/policies');
+  }
+
+  async updateCompanyPolicy(slug: string, payload: { title: string; summary: string; content: string; version?: string }) {
+    return this.request<{ message: string; policy: any }>(`/settings/policies/${slug}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async getCompanySecurity() {
+    return this.request<{ config: any }>('/settings/company-security');
+  }
+
+  async updateCompanySecurity(payload: Record<string, any>) {
+    return this.request<{ message: string; config: any }>('/settings/company-security', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async getDepartmentSettings(department?: string) {
+    const qs = department ? `?department=${encodeURIComponent(department)}` : '';
+    return this.request<{ config: any }>(`/settings/department${qs}`);
+  }
+
+  async updateDepartmentSettings(payload: Record<string, any>) {
+    return this.request<{ message: string; config: any }>('/settings/department', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async getHrSettingsOverview() {
+    return this.request<{ overview: any }>('/settings/hr-overview');
   }
 
   // 2. Employees Endpoints

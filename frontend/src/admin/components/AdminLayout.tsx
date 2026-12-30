@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAdmin } from '../context/useAdmin';
 import { useLanguage } from '../i18n/useLanguage';
-import { SUPPORTED_LANGUAGES } from '../i18n/types';
+import { usePreferences } from '../context/usePreferences';
 import {
   LayoutDashboard,
   Users,
@@ -25,7 +25,6 @@ import {
   LogOut,
   Sun,
   Moon,
-  Languages,
   CheckCircle2,
   Settings,
   X,
@@ -43,6 +42,7 @@ import {
 import { QuickCreateModal } from './QuickCreateModal';
 import { ToastContainer } from './ToastContainer';
 import { AiChatbotWidget } from './AiChatbotWidget';
+import { PortalSettingsModal } from './PortalSettingsModal';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -69,7 +69,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     refreshNotifications,
     showToast
   } = useAdmin();
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
+  const { preferences, updatePreferences } = usePreferences();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -195,15 +196,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [showNotifMenu]);
 
-  // Live Portal Theme (Default to clean Light minimalism, with instant toggle)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    return (localStorage.getItem('ewms_portal_theme') as 'light' | 'dark') || 'light';
-  });
+  const theme = preferences.theme;
 
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    localStorage.setItem('ewms_portal_theme', nextTheme);
+    void updatePreferences({ theme: nextTheme }).catch((err: any) => {
+      showToast('Theme Locked', err?.message || 'Unable to change theme right now.', 'error');
+    });
   };
 
   const navigate = useNavigate();
@@ -353,32 +352,32 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
 
     // 3. Director (Super Admin & CMD) - Complete 7-Sector Executive Control Matrix
     return [
-      { section: 'Director Control Center' },
-      { to: '/admin', label: 'Executive Dashboard', icon: LayoutDashboard, exact: true },
-      { to: '/admin/analytics', label: 'Business Intelligence & Telemetry', icon: BarChart3 },
+      { section: t('sec.directorControl', 'Director Control Center') },
+      { to: '/admin', label: t('nav.dashboard', 'Executive Dashboard'), icon: LayoutDashboard, exact: true },
+      { to: '/admin/analytics', label: t('nav.analytics', 'Business Intelligence & Telemetry'), icon: BarChart3 },
 
-      { section: 'Enterprise Operations' },
-      { to: '/admin/clients', label: 'Client Accounts Directory', icon: Users, badge: safeClients.length },
-      { to: '/admin/projects', label: 'Project Portfolio & Milestones', icon: Briefcase, badge: activeProjectsCount },
-      { to: '/admin/tasks', label: 'Sprint Backlog & Kanban', icon: CheckSquare, badge: actionableTasksCount > 0 ? `${actionableTasksCount} Active` : undefined },
-      { to: '/admin/emails', label: 'Overall Emails & Communications', icon: Mail, badge: (unreadEmailsCount && unreadEmailsCount > 0) ? `${unreadEmailsCount}` : undefined },
+      { section: t('sec.operations', 'Enterprise Operations') },
+      { to: '/admin/clients', label: t('nav.clients', 'Client Accounts Directory'), icon: Users, badge: safeClients.length },
+      { to: '/admin/projects', label: t('nav.projects', 'Project Portfolio & Milestones'), icon: Briefcase, badge: activeProjectsCount },
+      { to: '/admin/tasks', label: t('nav.tasks', 'Sprint Backlog & Kanban'), icon: CheckSquare, badge: actionableTasksCount > 0 ? `${actionableTasksCount} Active` : undefined },
+      { to: '/admin/emails', label: t('nav.emails', 'Overall Emails & Communications'), icon: Mail, badge: (unreadEmailsCount && unreadEmailsCount > 0) ? `${unreadEmailsCount}` : undefined },
 
-      { section: 'Finance & Commerce' },
-      { to: '/admin/finance', label: 'Finance Dashboard & P&L', icon: CreditCard, badge: pendingInvoicesCount > 0 ? `${pendingInvoicesCount} Due` : undefined },
-      { to: '/admin/crm', label: 'Enterprise CRM & Sales Pipeline', icon: Target, badge: newLeadsCount > 0 ? `${newLeadsCount} New` : undefined },
+      { section: t('sec.financeCommerce', 'Finance & Commerce') },
+      { to: '/admin/finance', label: t('nav.finance', 'Finance Dashboard & P&L'), icon: CreditCard, badge: pendingInvoicesCount > 0 ? `${pendingInvoicesCount} Due` : undefined },
+      { to: '/admin/crm', label: t('nav.crm', 'Enterprise CRM & Sales Pipeline'), icon: Target, badge: newLeadsCount > 0 ? `${newLeadsCount} New` : undefined },
 
-      { section: 'People & Organization' },
-      { to: '/admin/team', label: 'Personnel Directory & Payroll', icon: UserCheck, badge: pendingHrActionsCount > 0 ? `${pendingHrActionsCount} Due` : undefined },
-      { to: '/admin/offer-letters', label: 'Offer Letters & Approvals', icon: FileText, badge: (offerLetters || []).filter(o => o.status === 'Pending Approval').length > 0 ? `${(offerLetters || []).filter(o => o.status === 'Pending Approval').length} Due` : undefined },
+      { section: t('sec.peopleOrg', 'People & Organization') },
+      { to: '/admin/team', label: t('nav.team', 'Personnel Directory & Payroll'), icon: UserCheck, badge: pendingHrActionsCount > 0 ? `${pendingHrActionsCount} Due` : undefined },
+      { to: '/admin/offer-letters', label: t('nav.offerLetters', 'Offer Letters & Approvals'), icon: FileText, badge: (offerLetters || []).filter(o => o.status === 'Pending Approval').length > 0 ? `${(offerLetters || []).filter(o => o.status === 'Pending Approval').length} Due` : undefined },
 
-      { section: 'Communication & Meetings' },
-      { to: '/admin/calendar', label: 'Corporate Calendar & Sessions', icon: Calendar },
-      { to: '/admin/support', label: 'Service Desk & Escalations', icon: LifeBuoy, badge: openTicketsCount > 0 ? `${openTicketsCount} Open` : undefined },
+      { section: t('sec.commsMeetings', 'Communication & Meetings') },
+      { to: '/admin/calendar', label: t('nav.calendar', 'Corporate Calendar & Sessions'), icon: Calendar },
+      { to: '/admin/support', label: t('nav.helpdesk', 'Service Desk & Escalations'), icon: LifeBuoy, badge: openTicketsCount > 0 ? `${openTicketsCount} Open` : undefined },
 
-      { section: 'Governance & Security' },
-      { to: '/admin/documents', label: 'Compliance Vault & Records', icon: FileText },
-      { to: '/admin/cms', label: 'Digital Publishing & Web CMS', icon: Globe },
-      { to: '/admin/security', label: 'Information Security & RBAC', icon: ShieldCheck }
+      { section: t('sec.govSecurity', 'Governance & Security') },
+      { to: '/admin/documents', label: t('nav.documents', 'Compliance Vault & Records'), icon: FileText },
+      { to: '/admin/cms', label: t('nav.cms', 'Digital Publishing & Web CMS'), icon: Globe },
+      { to: '/admin/security', label: t('nav.security', 'Information Security & RBAC'), icon: ShieldCheck }
     ];
   };
 
@@ -396,7 +395,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const hasSearchResults = matchingProjects.length > 0 || matchingClients.length > 0 || matchingTasks.length > 0 || matchingLeads.length > 0;
 
   return (
-    <div className={`ewms-app adm-app theme-${theme}`}>
+    <div
+      className={`ewms-app adm-app theme-${theme} ewms-font-${preferences.fontSize} ewms-density-${preferences.density}${preferences.reducedMotion ? ' ewms-reduced-motion' : ''}${preferences.highContrast ? ' ewms-high-contrast' : ''}`}
+    >
       {/* Toast Notifications */}
       <ToastContainer />
 
@@ -590,7 +591,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <input
                 type="text"
                 className="adm-search-input"
-                placeholder="Search institutional records, clients, projects, or workstreams..."
+                placeholder={t('topbar.searchPlaceholder', 'Search institutional records, clients, projects, or workstreams...')}
                 value={searchQuery}
                 onChange={e => { setSearchQuery(e.target.value); setShowSearchResults(true); }}
                 onFocus={() => setShowSearchResults(true)}
@@ -1281,209 +1282,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         {/* Floating Conversational AI Copilot */}
         <AiChatbotWidget />
 
-        {/* Portal Settings & Language Preferences Modal */}
-        {showSettingsModal && (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.55)',
-              backdropFilter: 'blur(4px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 2000,
-              padding: '1rem'
-            }}
-            onClick={() => setShowSettingsModal(false)}
-          >
-            <div
-              style={{
-                width: '100%',
-                maxWidth: '520px',
-                background: 'var(--adm-surface)',
-                borderRadius: '16px',
-                border: '1px solid var(--adm-border)',
-                boxShadow: '0 20px 48px rgba(0,0,0,0.25)',
-                overflow: 'hidden'
-              }}
-              onClick={e => e.stopPropagation()}
-            >
-              {/* Modal Header */}
-              <div
-                style={{
-                  padding: '1rem 1.25rem',
-                  borderBottom: '1px solid var(--adm-border)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      background: 'rgba(5, 150, 105, 0.12)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    <Settings size={18} color="var(--adm-primary)" />
-                  </div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text)' }}>
-                      Portal Settings & Preferences
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--adm-text-dim)' }}>
-                      Configure regional language, interface appearance and RBAC security
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowSettingsModal(false)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--adm-text-dim)',
-                    cursor: 'pointer',
-                    padding: '4px'
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Modal Body */}
-              <div style={{ padding: '1.25rem', maxHeight: '70vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                {/* 1. Language Selection (10 Types) */}
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-                    <label style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Languages size={15} color="var(--adm-primary)" />
-                      System Language / भाषा निवडा ({SUPPORTED_LANGUAGES.length})
-                    </label>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-dim)', fontWeight: 700 }}>
-                      Active: {language.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
-                    {SUPPORTED_LANGUAGES.map(lang => {
-                      const isActive = language === lang.code;
-                      return (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          onClick={() => {
-                            setLanguage(lang.code);
-                            showToast('Language Updated', `Switched language to ${lang.nativeLabel}.`, 'success');
-                          }}
-                          style={{
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            border: isActive ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
-                            background: isActive ? 'var(--adm-primary-soft)' : 'var(--adm-bg)',
-                            color: isActive ? 'var(--adm-primary)' : 'var(--adm-text)',
-                            fontWeight: isActive ? 700 : 500,
-                            fontSize: '0.8rem',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            textAlign: 'left',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          <span>{lang.nativeLabel}</span>
-                          {isActive && <CheckCircle2 size={14} color="var(--adm-primary)" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 2. Theme & Display */}
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text)', marginBottom: '0.65rem' }}>
-                    Theme Appearance
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => { if (theme !== 'light') toggleTheme(); }}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: theme === 'light' ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
-                        background: theme === 'light' ? 'var(--adm-primary-soft)' : 'var(--adm-bg)',
-                        color: theme === 'light' ? 'var(--adm-primary)' : 'var(--adm-text)',
-                        fontWeight: 600,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px'
-                      }}
-                    >
-                      <Sun size={16} color="#f59e0b" />
-                      <span>Light Clean Minimalism</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { if (theme !== 'dark') toggleTheme(); }}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: theme === 'dark' ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
-                        background: theme === 'dark' ? 'var(--adm-primary-soft)' : 'var(--adm-bg)',
-                        color: theme === 'dark' ? 'var(--adm-primary)' : 'var(--adm-text)',
-                        fontWeight: 600,
-                        fontSize: '0.82rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px'
-                      }}
-                    >
-                      <Moon size={16} />
-                      <span>Dark Enterprise Mode</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Session & RBAC info */}
-                <div style={{ padding: '0.85rem', background: 'var(--adm-bg)', borderRadius: '10px', border: '1px solid var(--adm-border)', fontSize: '0.78rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span style={{ color: 'var(--adm-text-dim)' }}>Session Role:</span>
-                    <strong style={{ color: 'var(--adm-primary)' }}>{currentUser?.role || 'Super Admin'}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                    <span style={{ color: 'var(--adm-text-dim)' }}>Timezone:</span>
-                    <strong style={{ color: 'var(--adm-text)' }}>IST (UTC+05:30)</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--adm-text-dim)' }}>Access Protocol:</span>
-                    <strong style={{ color: '#059669' }}>Zero-Trust Statutory RBAC</strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div style={{ padding: '0.75rem 1.25rem', background: 'var(--adm-bg)', borderTop: '1px solid var(--adm-border)', display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowSettingsModal(false)}
-                  className="adm-btn adm-btn-primary adm-btn-sm"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Upgraded Portal Settings & Preferences Modal */}
+        <PortalSettingsModal
+          isOpen={showSettingsModal}
+          onClose={() => setShowSettingsModal(false)}
+        />
 
         {/* My Profile & Personal Contact Modal (Zero-Trust RBAC & Private Data Collection) */}
         {showProfileModal && (

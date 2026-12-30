@@ -21,6 +21,8 @@ import {
   Clock
 } from 'lucide-react';
 import type { Task, Employee } from '../types';
+import { usePreferences } from '../context/usePreferences';
+import { getCalendarWeekdayHeaders } from '../utils/istTime';
 
 interface StaffPixelPlanDashboardProps {
   currentEmpProfile: Employee | any;
@@ -49,6 +51,9 @@ export const StaffPixelPlanDashboard: React.FC<StaffPixelPlanDashboardProps> = (
   safeMeetings
 }) => {
   const navigate = useNavigate();
+  const { preferences } = usePreferences();
+  const weekStart = preferences.weekStart;
+  const weekdayHeaders = getCalendarWeekdayHeaders(weekStart);
   const [calendarYear, setCalendarYear] = useState<number>(2026);
   const [calendarMonth, setCalendarMonth] = useState<number>(9); // 9 = October (0-indexed)
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<number>(17);
@@ -79,7 +84,8 @@ export const StaffPixelPlanDashboard: React.FC<StaffPixelPlanDashboardProps> = (
   };
 
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
-  const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 = Sun
+  const rawFirstDay = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 = Sun
+  const firstDayOfWeek = weekStart === 'Monday' ? (rawFirstDay + 6) % 7 : rawFirstDay;
   const prevMonthTotalDays = new Date(calendarYear, calendarMonth, 0).getDate();
 
   const leadingDays = Array.from(
@@ -772,13 +778,9 @@ export const StaffPixelPlanDashboard: React.FC<StaffPixelPlanDashboardProps> = (
 
             {/* Days of week header */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted, #9CA3AF)', marginBottom: '8px' }}>
-              <span>Sun</span>
-              <span>Mon</span>
-              <span>Tue</span>
-              <span>Wed</span>
-              <span>Thu</span>
-              <span>Fri</span>
-              <span>Sat</span>
+              {weekdayHeaders.map(dayLabel => (
+                <span key={dayLabel}>{dayLabel}</span>
+              ))}
             </div>
 
             {/* Dynamic Month Grid */}

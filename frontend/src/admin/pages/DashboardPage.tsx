@@ -29,7 +29,8 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Task } from '../types';
-import { getIstDateString } from '../utils/istTime';
+import { getIstDateString, formatPortalDate } from '../utils/istTime';
+import { usePreferences } from '../context/usePreferences';
 import { TaskPreviewDrawer } from '../components/TaskPreviewDrawer';
 import { StaffPixelPlanDashboard } from '../components/StaffPixelPlanDashboard';
 
@@ -63,6 +64,7 @@ export const DashboardPage: React.FC = () => {
   } = useAdmin();
 
   const { t } = useLanguage();
+  const { preferences } = usePreferences();
   const navigate = useNavigate();
 
   const isDirector =
@@ -326,20 +328,20 @@ export const DashboardPage: React.FC = () => {
         >
           <div>
             <h1 className="ewms-welcome-title">
-              Welcome back, {(currentUser?.name || currentEmpProfile.name || 'Team Member')}
+              {t('dash.welcomeBack', 'Welcome back')}, {(currentUser?.name || currentEmpProfile.name || 'Team Member')}
             </h1>
             <p className="ewms-personal-note" style={{ margin: 0, fontSize: '1rem', color: '#4B5563' }}>
-              Enterprenex Corporate Portal &bull; {todayStr} (IST) &bull; {activeDashboardMode === 'director' ? 'Executive Overview' : activeDashboardMode === 'manager' ? 'Manager Operations' : 'Staff Workspace'}
+              {t('dash.portalName', 'Enterprenex Corporate Portal')} &bull; {formatPortalDate(new Date(), preferences)} ({preferences.timezone}) &bull; {activeDashboardMode === 'director' ? t('dash.modeDirector', 'Executive Overview') : activeDashboardMode === 'manager' ? t('dash.modeManager', 'Manager Operations') : t('dash.modeEmployee', 'Staff Workspace')}
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
             <button type="button" className="adm-btn adm-btn-primary" onClick={handleToggleAttendance}>
               <Clock size={15} />
-              <span>{attendancePunchedIn ? `Punched In (${punchInTime}) • Punch Out` : 'Punch In Now (IST)'}</span>
+              <span>{attendancePunchedIn ? `${t('dash.punchedIn', 'Punched In')} (${punchInTime}) • ${t('dash.punchOut', 'Punch Out')}` : `${t('dash.punchInNow', 'Punch In Now')} (${preferences.timezone === 'Asia/Kolkata' ? 'IST' : preferences.timezone})`}</span>
             </button>
             <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowLeaveApplyModal(true)}>
               <Calendar size={15} />
-              <span>Request Leave</span>
+              <span>{t('dash.requestLeave', 'Request Leave')}</span>
             </button>
           </div>
         </div>
@@ -347,7 +349,7 @@ export const DashboardPage: React.FC = () => {
         <div className="adm-grid-4" style={{ marginBottom: '1.25rem' }}>
           <div className="adm-kpi-card" onClick={() => navigate('/admin/tasks')} style={{ cursor: 'pointer' }}>
             <div className="adm-kpi-header">
-              <span className="adm-kpi-label">Active Tasks</span>
+              <span className="adm-kpi-label">{t('dash.activeTasks', 'Active Tasks')}</span>
             </div>
             <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{openTasksMetricCount}</div>
             <div className="adm-kpi-footer">Across 9-stage Kanban flow</div>
@@ -355,7 +357,7 @@ export const DashboardPage: React.FC = () => {
 
           <div className="adm-kpi-card" onClick={() => navigate('/admin/tasks')} style={{ cursor: 'pointer' }}>
             <div className="adm-kpi-header">
-              <span className="adm-kpi-label">Logged Hours</span>
+              <span className="adm-kpi-label">{t('dash.loggedHours', 'Logged Hours')}</span>
             </div>
             <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{loggedHoursMetricTotal}h</div>
             <div className="adm-kpi-footer">Server-validated sprint hours</div>
@@ -363,7 +365,7 @@ export const DashboardPage: React.FC = () => {
 
           <div className="adm-kpi-card" onClick={() => navigate('/admin/team')} style={{ cursor: 'pointer' }}>
             <div className="adm-kpi-header">
-              <span className="adm-kpi-label">Leave Requests</span>
+              <span className="adm-kpi-label">{t('dash.leaveRequests', 'Leave Requests')}</span>
             </div>
             <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{pendingLeavesMetricCount}</div>
             <div className="adm-kpi-footer">Pending approvals queue</div>
@@ -371,10 +373,10 @@ export const DashboardPage: React.FC = () => {
 
           <div className="adm-kpi-card" onClick={() => navigate('/admin/team')} style={{ cursor: 'pointer' }}>
             <div className="adm-kpi-header">
-              <span className="adm-kpi-label">Attendance Status</span>
+              <span className="adm-kpi-label">{t('dash.attendanceStatus', 'Attendance Status')}</span>
             </div>
             <div className="adm-kpi-value" style={{ fontSize: '3rem' }}>{attendancePunchedIn ? 'IN' : 'OUT'}</div>
-            <div className="adm-kpi-footer">{attendancePunchedIn ? `Checked in at ${punchInTime} IST` : 'Shift awaiting punch-in'}</div>
+            <div className="adm-kpi-footer">{attendancePunchedIn ? `Checked in at ${punchInTime}` : 'Shift awaiting punch-in'}</div>
           </div>
         </div>
 
@@ -382,9 +384,9 @@ export const DashboardPage: React.FC = () => {
           <div className="ewms-blue-highlight-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1rem' }}>
             <div>
               <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.9 }}>
-                Today&apos;s Priority Focus
+                {t('dash.todaysPriority', "Today's Priority Focus")}
               </span>
-              <h2 style={{ color: '#FFFFFF', margin: '0.35rem 0 0.5rem 0' }}>Sprint &amp; Operations Pulse</h2>
+              <h2 style={{ color: '#FFFFFF', margin: '0.35rem 0 0.5rem 0' }}>{t('dash.sprintPulse', 'Sprint & Operations Pulse')}</h2>
               <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, opacity: 0.95 }}>
                 {tasksDueToday.length} task(s) due today, {tasksAwaitingReview.length} awaiting review, and {activeProjects} active project(s) under delivery.
               </p>
@@ -396,14 +398,14 @@ export const DashboardPage: React.FC = () => {
                 style={{ background: '#FFFFFF', color: '#2468C0', border: 'none' }}
                 onClick={() => navigate('/admin/tasks')}
               >
-                Open Task Board
+                {t('dash.openTaskBoard', 'Open Task Board')}
               </button>
             </div>
           </div>
 
           <div className="adm-card" style={{ padding: '1rem 1.25rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <h2 className="ewms-section-heading" style={{ margin: 0, fontSize: '20px' }}>Recent &amp; Upcoming Queue</h2>
+              <h2 className="ewms-section-heading" style={{ margin: 0, fontSize: '20px' }}>{t('dash.recentQueue', 'Recent & Upcoming Queue')}</h2>
               <span className="adm-badge adm-badge-primary">{safeTasks.length} total tasks</span>
             </div>
             <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingRight: '4px' }}>

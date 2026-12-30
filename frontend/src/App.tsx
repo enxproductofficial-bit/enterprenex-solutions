@@ -22,6 +22,7 @@ import { CreateNewPasswordPage } from './pages/CreateNewPasswordPage';
 import { AdminProvider } from './admin/context/AdminContext';
 import { useAdmin } from './admin/context/useAdmin';
 import { LanguageProvider } from './admin/i18n/LanguageContext';
+import { PreferencesProvider } from './admin/context/PreferencesContext';
 import { AdminLayout } from './admin/components/AdminLayout';
 import { IpRestrictionGuard } from './admin/components/IpRestrictionGuard';
 import { AdminErrorBoundary } from './admin/components/AdminErrorBoundary';
@@ -468,7 +469,9 @@ export default function App() {
     <BrowserRouter>
       <AdminProvider>
         <LanguageProvider>
-          <MainAppRoutes />
+          <PreferencesProvider>
+            <MainAppRoutes />
+          </PreferencesProvider>
         </LanguageProvider>
       </AdminProvider>
     </BrowserRouter>

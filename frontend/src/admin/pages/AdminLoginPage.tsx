@@ -14,6 +14,8 @@ export const AdminLoginPage: React.FC = () => {
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [twoFactorTempToken, setTwoFactorTempToken] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
 
   const handleFormLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +34,12 @@ export const AdminLoginPage: React.FC = () => {
 
       if (res.ok) {
         const data = await res.json();
+        if (data.requires2FA && data.tempToken) {
+          setIsLoading(false);
+          setTwoFactorTempToken(data.tempToken);
+          setTwoFactorCode('');
+          return;
+        }
         if (data.token) {
           localStorage.setItem('ewms_token', data.token);
           localStorage.setItem('ewms_auth_token', data.token);
@@ -63,6 +71,50 @@ export const AdminLoginPage: React.FC = () => {
     } catch {
       setIsLoading(false);
       setError('Connection to authentication server failed. Please check server status.');
+    }
+  };
+
+  const handleVerify2faSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactorTempToken || !twoFactorCode.trim()) return;
+    setError('');
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/auth/verify-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tempToken: twoFactorTempToken, code: twoFactorCode.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setIsLoading(false);
+        setError(data.error || 'Invalid authenticator or backup recovery code.');
+        return;
+      }
+      if (data.token) {
+        localStorage.setItem('ewms_token', data.token);
+        localStorage.setItem('ewms_auth_token', data.token);
+      }
+      const userObj = data.user;
+      const mustChange = Boolean(data.mustChangePassword || userObj?.mustChangePassword);
+      login({
+        id: userObj.id,
+        name: userObj.name,
+        email: userObj.email,
+        role: userObj.role || 'Team Member',
+        avatar: userObj.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        department: userObj.department || 'General',
+        status: 'Active',
+        lastLogin: 'Just now',
+        phone: userObj.phone || '',
+        employeeId: userObj.employeeId,
+        mustChangePassword: mustChange
+      });
+      setIsLoading(false);
+      navigate(mustChange ? '/create-new-password' : '/admin');
+    } catch {
+      setIsLoading(false);
+      setError('Unable to verify 2FA challenge right now.');
     }
   };
 
@@ -219,9 +271,36 @@ export const AdminLoginPage: React.FC = () => {
             </button>
           </div>
 
+          {twoFactorTempToken && (
+            <div style={{ marginBottom: '1rem', padding: '0.85rem', borderRadius: '8px', background: 'var(--blue-light, #E6EDF5)', border: '1px solid var(--primary, #1070C8)' }}>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '6px' }}>
+                Two-Factor Code Required (6-digit TOTP or Backup Code)
+              </label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  className="reg-input"
+                  value={twoFactorCode}
+                  onChange={e => setTwoFactorCode(e.target.value)}
+                  placeholder="Enter 6-digit code"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={handleVerify2faSubmit}
+                  disabled={isLoading || !twoFactorCode.trim()}
+                  className="reg-btn-primary"
+                  style={{ whiteSpace: 'nowrap', padding: '0 1rem' }}
+                >
+                  Verify
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || Boolean(twoFactorTempToken)}
             className="reg-btn-primary"
             style={{ width: '100%', padding: '0.8rem', fontSize: '0.95rem', justifyContent: 'center' }}
           >

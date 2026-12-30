@@ -47,6 +47,11 @@ export const LoginPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [lockoutSeconds]);
 
+  // Temporary 2FA Challenge States
+  const [twoFactorTempToken, setTwoFactorTempToken] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [isVerifying2fa, setIsVerifying2fa] = useState(false);
+
   // Employee Account Activation States
   const [showActivationModal, setShowActivationModal] = useState(false);
   const [activateId, setActivateId] = useState('');
@@ -159,6 +164,16 @@ export const LoginPage: React.FC = () => {
         return;
       }
 
+      // Handle Two-Factor Authentication Challenge
+      if (data.requires2FA && data.tempToken) {
+        setIsLoading(false);
+        setTwoFactorTempToken(data.tempToken);
+        setTwoFactorCode('');
+        setErrorMessage(null);
+        setStatusMessage('Password verified. Enter your 6-digit authenticator code (or recovery code) to continue.');
+        return;
+      }
+
       // Success
       if (data.token) {
         localStorage.setItem('ewms_token', data.token);
@@ -192,6 +207,51 @@ export const LoginPage: React.FC = () => {
     } catch {
       setIsLoading(false);
       setErrorMessage('Unable to connect to authentication server. Please check your connection and try again.');
+    }
+  };
+
+  const handleVerifyTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactorTempToken || !twoFactorCode.trim()) return;
+    setErrorMessage(null);
+    setIsVerifying2fa(true);
+    try {
+      const res = await fetch('/api/auth/verify-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tempToken: twoFactorTempToken, code: twoFactorCode.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setIsVerifying2fa(false);
+        setErrorMessage(data.error || 'Invalid authenticator or backup recovery code.');
+        return;
+      }
+      if (data.token) {
+        localStorage.setItem('ewms_token', data.token);
+        localStorage.setItem('ewms_auth_token', data.token);
+      }
+      const userObj = data.user;
+      const mustChange = Boolean(data.mustChangePassword || userObj?.mustChangePassword);
+      login({
+        id: userObj.id,
+        name: userObj.name,
+        email: userObj.email,
+        role: (userObj.role as UserRole) || 'Team Member',
+        avatar: userObj.avatar,
+        department: userObj.department,
+        status: 'Active',
+        lastLogin: 'Just now',
+        phone: userObj.phone,
+        employeeId: userObj.employeeId,
+        mustChangePassword: mustChange
+      });
+      setIsVerifying2fa(false);
+      setStatusMessage(`2FA verified for ${userObj.name}. Opening Workspace...`);
+      setTimeout(() => navigate(mustChange ? '/create-new-password' : '/admin'), 400);
+    } catch {
+      setIsVerifying2fa(false);
+      setErrorMessage('Failed to reach 2FA verification server.');
     }
   };
 
@@ -534,9 +594,54 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
+            {twoFactorTempToken ? (
+              <div
+                style={{
+                  padding: '1rem',
+                  borderRadius: '10px',
+                  border: '1px solid var(--primary, #1070C8)',
+                  background: 'var(--blue-light, #E6EDF5)',
+                  marginBottom: '1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.75rem'
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary, #111827)' }}>
+                  Two-Factor Verification Required
+                </div>
+                <input
+                  type="text"
+                  placeholder="Enter 6-digit authenticator or backup code"
+                  value={twoFactorCode}
+                  onChange={e => setTwoFactorCode(e.target.value)}
+                  className="reg-input"
+                  autoFocus
+                />
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    disabled={isVerifying2fa || !twoFactorCode.trim()}
+                    onClick={handleVerifyTwoFactorSubmit}
+                    className="reg-btn-primary"
+                    style={{ flex: 1, padding: '0.7rem', borderRadius: '8px', justifyContent: 'center' }}
+                  >
+                    {isVerifying2fa ? 'Verifying 2FA...' : 'Verify & Sign In'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setTwoFactorTempToken(null); setTwoFactorCode(''); setStatusMessage(null); }}
+                    style={{ padding: '0.7rem 0.9rem', borderRadius: '8px', border: '1px solid var(--border)', background: '#fff', cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    Back
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             <button
               type="submit"
-              disabled={isLoading || lockoutSeconds > 0}
+              disabled={isLoading || lockoutSeconds > 0 || Boolean(twoFactorTempToken)}
               className="reg-btn-primary"
               style={{
                 width: '100%',

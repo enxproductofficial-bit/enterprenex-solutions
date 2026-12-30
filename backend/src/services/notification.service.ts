@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { emitRealtimeNotification } from './socket.service';
+import { mapNotificationTypeToPrefKey, safeParseNotificationPrefs } from './preferences.service';
 
 export interface CreateNotificationParams {
   type: string;
@@ -11,8 +12,43 @@ export interface CreateNotificationParams {
   actionUrl?: string;
 }
 
+const isNotificationAllowedForRecipient = async (params: CreateNotificationParams): Promise<boolean> => {
+  if (!params.recipientEmail && !params.recipientEmployeeId) {
+    return true;
+  }
+  try {
+    const targetUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(params.recipientEmail ? [{ email: params.recipientEmail }] : []),
+          ...(params.recipientEmployeeId ? [{ employeeId: params.recipientEmployeeId }] : [])
+        ]
+      },
+      select: { id: true }
+    });
+    if (!targetUser) return true;
+
+    const pref = await prisma.userPreference.findUnique({
+      where: { userId: targetUser.id },
+      select: { notificationsJson: true }
+    });
+    if (!pref) return true;
+
+    const parsed = safeParseNotificationPrefs(pref.notificationsJson);
+    const key = mapNotificationTypeToPrefKey(params.type);
+    return parsed[key] !== false;
+  } catch {
+    return true;
+  }
+};
+
 export const createNotification = async (params: CreateNotificationParams) => {
   try {
+    const allowed = await isNotificationAllowedForRecipient(params);
+    if (!allowed) {
+      return null;
+    }
+
     const notif = await prisma.ewmsNotification.create({
       data: {
         type: params.type,
