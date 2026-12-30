@@ -139,13 +139,13 @@ export default function HeroSection() {
           >
             {/* Tag reveal */}
             <motion.div className="hero__tag" variants={itemVariants}>
-              Vetted Nearshore Talent
+              Vetted Software Talent
             </motion.div>
 
             {/* Staggered Heading Reveal */}
             <motion.h1 id="hero-h1" className="hero__h1" variants={itemVariants}>
               Accelerate Your Roadmap<br />
-              With Our Vetted Nearshore<br />
+              With Our Vetted Software<br />
               <span style={{ display: 'inline-block', position: 'relative', overflow: 'hidden', verticalAlign: 'bottom', minHeight: '1.25em', paddingRight: '0.1em' }}>
                 <AnimatePresence mode="wait">
                   <motion.span

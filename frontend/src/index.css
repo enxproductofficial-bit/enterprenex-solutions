@@ -382,8 +382,8 @@ button, input, select, textarea {
 }
 
 .hero-badge--bottom-right {
-  bottom: 18%;
-  right: 6%;
+  bottom: 5%;
+  right: 9%;
 }
 
 @media (max-width: 1024px) {

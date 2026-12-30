@@ -183,7 +183,7 @@ export default function PortfolioSection() {
                 border: '1px solid rgba(16, 112, 200, 0.2)'
               }}
             >
-              1.3 Portfolio & Real Projects Showcase
+              Portfolio & Real Projects Showcase
             </span>
           </div>
           <h2 id="portfolio-h2" className="section-h2" style={{ marginTop: '0.5rem' }}>
