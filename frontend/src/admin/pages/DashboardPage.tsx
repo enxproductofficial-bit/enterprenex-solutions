@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Task } from '../types';
+import { getIstDateString } from '../utils/istTime';
 import { TaskPreviewDrawer } from '../components/TaskPreviewDrawer';
 import { StaffPixelPlanDashboard } from '../components/StaffPixelPlanDashboard';
 
@@ -94,7 +95,7 @@ export const DashboardPage: React.FC = () => {
   const safeMeetings = meetings || [];
   const safeAnnouncements = announcements || [];
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getIstDateString();
 
   // ── Employee Workspace Telemetry & Profile ──
   const currentEmpProfile = safeEmployees.find(
@@ -294,8 +295,141 @@ export const DashboardPage: React.FC = () => {
   const availableMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) < 70);
   const highLoadMembers = safeEmployees.filter(e => (e.workloadPercentage || 0) > 90);
 
+  const openTasksMetricCount = safeTasks.filter(t => t && !['Completed', 'Approved', 'Cancelled'].includes(t.status)).length;
+  const loggedHoursMetricTotal = Math.round(safeTasks.reduce((sum, t) => sum + (Number(t?.loggedHours) || 0), 0) * 10) / 10;
+
   return (
     <div>
+      {/* ── Phase 5 Welcome Banner + Punch-In + 4 Large Blue Numbers + Blue Highlight beside Scrollable List ── */}
+      <section className="ewms-alt-section" style={{ marginBottom: '1.5rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            marginBottom: '1.25rem'
+          }}
+        >
+          <div>
+            <h1 className="ewms-welcome-title">
+              Welcome back, {(currentUser?.name || currentEmpProfile.name || 'Team Member')}
+            </h1>
+            <p className="ewms-personal-note" style={{ margin: 0, fontSize: '1rem', color: '#4B5563' }}>
+              Enterprenex Corporate Portal &bull; {todayStr} (IST) &bull; {activeDashboardMode === 'director' ? 'Executive Overview' : activeDashboardMode === 'manager' ? 'Manager Operations' : 'Staff Workspace'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <button type="button" className="adm-btn adm-btn-primary" onClick={handleToggleAttendance}>
+              <Clock size={15} />
+              <span>{attendancePunchedIn ? `Punched In (${punchInTime}) • Punch Out` : 'Punch In Now (IST)'}</span>
+            </button>
+            <button type="button" className="adm-btn adm-btn-secondary" onClick={() => setShowLeaveApplyModal(true)}>
+              <Calendar size={15} />
+              <span>Request Leave</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="adm-grid-4" style={{ marginBottom: '1.25rem' }}>
+          <div className="adm-kpi-card" onClick={() => navigate('/admin/tasks')} style={{ cursor: 'pointer' }}>
+            <div className="adm-kpi-header">
+              <span className="adm-kpi-label">Active Tasks</span>
+            </div>
+            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{openTasksMetricCount}</div>
+            <div className="adm-kpi-footer">Across 9-stage Kanban flow</div>
+          </div>
+
+          <div className="adm-kpi-card" onClick={() => navigate('/admin/tasks')} style={{ cursor: 'pointer' }}>
+            <div className="adm-kpi-header">
+              <span className="adm-kpi-label">Logged Hours</span>
+            </div>
+            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{loggedHoursMetricTotal}h</div>
+            <div className="adm-kpi-footer">Server-validated sprint hours</div>
+          </div>
+
+          <div className="adm-kpi-card" onClick={() => navigate('/admin/team')} style={{ cursor: 'pointer' }}>
+            <div className="adm-kpi-header">
+              <span className="adm-kpi-label">Leave Requests</span>
+            </div>
+            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{pendingLeaves.length}</div>
+            <div className="adm-kpi-footer">Pending approvals queue</div>
+          </div>
+
+          <div className="adm-kpi-card" onClick={() => navigate('/admin/team')} style={{ cursor: 'pointer' }}>
+            <div className="adm-kpi-header">
+              <span className="adm-kpi-label">Attendance Status</span>
+            </div>
+            <div className="adm-kpi-value" style={{ fontSize: '2.25rem' }}>{attendancePunchedIn ? 'IN' : 'OUT'}</div>
+            <div className="adm-kpi-footer">{attendancePunchedIn ? `Checked in at ${punchInTime} IST` : 'Shift awaiting punch-in'}</div>
+          </div>
+        </div>
+
+        <div className="adm-grid-1-2">
+          <div className="ewms-blue-highlight-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1rem' }}>
+            <div>
+              <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.9 }}>
+                Today&apos;s Priority Focus
+              </span>
+              <h2 style={{ color: '#FFFFFF', margin: '0.35rem 0 0.5rem 0' }}>Sprint &amp; Operations Pulse</h2>
+              <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, opacity: 0.95 }}>
+                {tasksDueToday.length} task(s) due today, {tasksAwaitingReview.length} awaiting review, and {activeProjects} active project(s) under delivery.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="adm-btn"
+                style={{ background: '#FFFFFF', color: '#2468C0', border: 'none' }}
+                onClick={() => navigate('/admin/tasks')}
+              >
+                Open Task Board
+              </button>
+            </div>
+          </div>
+
+          <div className="adm-card" style={{ padding: '1rem 1.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <h2 className="ewms-section-heading" style={{ margin: 0, fontSize: '20px' }}>Recent &amp; Upcoming Queue</h2>
+              <span className="adm-badge adm-badge-primary">{safeTasks.length} total tasks</span>
+            </div>
+            <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingRight: '4px' }}>
+              {safeTasks.slice(0, 8).map(tk => (
+                <div
+                  key={tk.id}
+                  onClick={() => setSelectedTaskForPreview(tk)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '8px',
+                    background: '#F2F2F2',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: '14px', color: '#111111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {tk.title}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#4B5563' }}>
+                      {tk.assignedTo} &bull; Due {tk.dueDate}
+                    </div>
+                  </div>
+                  <span className="adm-badge adm-badge-primary" style={{ flexShrink: 0 }}>{tk.status}</span>
+                </div>
+              ))}
+              {safeTasks.length === 0 && (
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#6B7280', fontSize: '14px' }}>
+                  No queued deliverables right now.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ── Page Header & Role View Selector ── */}
       <div className="adm-page-header">
         <div className="adm-page-title-group">

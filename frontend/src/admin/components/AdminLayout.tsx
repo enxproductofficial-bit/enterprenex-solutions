@@ -372,7 +372,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const hasSearchResults = matchingProjects.length > 0 || matchingClients.length > 0 || matchingTasks.length > 0 || matchingLeads.length > 0;
 
   return (
-    <div className={`adm-app theme-${theme} ewms-module ewms-section`}>
+    <div className={`ewms-app adm-app theme-${theme}`}>
       {/* Toast Notifications */}
       <ToastContainer />
 
@@ -501,18 +501,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       </aside>
 
       {/* ── MAIN CONTENT WRAPPER ── */}
-      <div
-        className={`adm-main-wrapper ${collapsed ? 'sidebar-collapsed' : ''}`}
-        style={{
-          marginLeft: collapsed ? 'var(--adm-sidebar-collapsed)' : `${sidebarWidth}px`,
-          width: collapsed ? 'calc(100% - var(--adm-sidebar-collapsed))' : `calc(100% - ${sidebarWidth}px)`,
-          maxWidth: collapsed ? 'calc(100vw - var(--adm-sidebar-collapsed))' : `calc(100vw - ${sidebarWidth}px)`,
-          transition: isSidebarDragging ? 'none' : 'margin-left 0.25s cubic-bezier(0.16, 1, 0.3, 1), width 0.25s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
-        }}
-      >
-        
-        {/* Topbar */}
-        <header className="adm-topbar">
+      <div className={`adm-main-wrapper ${collapsed ? 'sidebar-collapsed' : ''}`}>
+
+        {/* Topbar (#000000) */}
+        <header className="adm-topbar ewms-topbar">
           <div className="adm-topbar-left">
             <button
               className="adm-toggle-btn"
@@ -523,32 +515,28 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                   setCollapsed(prev => !prev);
                 }
               }}
-              title="Toggle Sidebar Navigation"
+              title="Toggle Navigation"
               aria-label="Toggle Navigation"
             >
               <Menu size={18} />
             </button>
 
-            {/* <-> Increase / Decrease Sidebar Width Icon Button */}
+            <NavLink to={isEmployee ? '/admin/my-hub' : '/admin'} className="adm-brand-link" style={{ marginRight: '0.5rem' }}>
+              <img src="/images/logo.png" alt="Enterprenex Logo" style={{ width: '34px', height: '34px', objectFit: 'contain' }} />
+              <div className="adm-brand-text">
+                <span className="adm-brand-title" style={{ color: '#FFFFFF', fontWeight: 700, fontSize: '0.95rem' }}>ENTERPRENEX</span>
+                <span style={{ color: '#93C5FD', fontSize: '0.68rem', fontWeight: 600, letterSpacing: '0.06em' }}>EWMS PORTAL</span>
+              </div>
+            </NavLink>
+
+            {/* <-> Sidebar Preset Width Toggle on Mobile/Compact */}
             <button
               type="button"
               className="adm-toggle-btn adm-resize-width-toggle"
               onClick={toggleSidebarWidthPreset}
-              title={`Click to ${sidebarWidth < 340 ? 'increase (expand)' : 'decrease (contract)'} sidebar width (↔)`}
+              title={`Click to ${sidebarWidth < 340 ? 'increase (expand)' : 'decrease (contract)'} sidebar width`}
               aria-label="Increase or Decrease Sidebar Width"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '36px',
-                height: '36px',
-                padding: 0,
-                borderRadius: '8px',
-                border: '1px solid var(--adm-border)',
-                background: sidebarWidth >= 340 ? 'var(--adm-primary-soft)' : 'transparent',
-                color: sidebarWidth >= 340 ? 'var(--adm-primary)' : 'var(--adm-text)',
-                cursor: 'pointer'
-              }}
+              style={{ display: 'none' }}
             >
               <ArrowLeftRight size={16} />
             </button>
@@ -1219,6 +1207,28 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
 
           </div>
         </header>
+
+        {/* Horizontal Role-Filtered Menu Row (#111111, white text) */}
+        <nav className="ewms-menu-row" aria-label="EWMS Role Navigation">
+          {NAV_ITEMS.filter(item => Boolean(item.to)).map(item => {
+            const Icon = item.icon!;
+            const isItemExact = item.to === '/admin' || Boolean(item.exact);
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to!}
+                end={isItemExact}
+                className={({ isActive }) => `ewms-menu-link ${isActive ? 'active' : ''}`}
+              >
+                <Icon size={15} />
+                <span>{item.label}</span>
+                {item.badge !== undefined && item.badge !== null && String(item.badge) !== '' && (
+                  <span className="ewms-menu-badge">{item.badge}</span>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
 
         {/* Viewport Content */}
         <main className="adm-content">

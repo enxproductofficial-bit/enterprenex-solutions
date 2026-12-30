@@ -403,10 +403,10 @@ export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Bu
     }
 
     body {
-      font-family: 'Times New Roman', Times, serif;
-      color: #1a1a1a;
+      font-family: 'Calibri', 'Carlito', Arial, sans-serif;
+      color: #111111;
       background: #ffffff;
-      font-size: 9pt;
+      font-size: 11pt;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
@@ -442,12 +442,12 @@ export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Bu
     }
 
     .company-title {
-      font-family: 'Cinzel', 'Times New Roman', Georgia, serif;
-      font-size: 13pt;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      color: #0f172a;
-      margin-bottom: 1px;
+      font-family: 'Calibri', 'Carlito', Arial, sans-serif;
+      font-size: 16pt;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #111111;
+      margin-bottom: 2px;
     }
 
     .company-web {
@@ -506,34 +506,34 @@ export const generateOfferLetterPdf = async (offer: OfferLetterData): Promise<Bu
 
     .offer-title {
       text-align: center;
-      font-size: 11pt;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      color: #0f172a;
+      font-size: 14pt;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #111111;
       text-decoration: underline;
       margin-bottom: 14px;
     }
 
     .salutation {
       font-weight: 700;
-      font-size: 9.2pt;
-      color: #0f172a;
+      font-size: 11pt;
+      color: #111111;
       margin-bottom: 10px;
     }
 
     .intro-p {
-      font-size: 9pt;
+      font-size: 11pt;
       line-height: 1.45;
-      color: #1f2937;
+      color: #111111;
       text-align: justify;
       margin-bottom: 14px;
     }
 
     .section-heading {
-      font-size: 9.8pt;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: #0f172a;
+      font-size: 14pt;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #111111;
       margin-bottom: 2px;
     }
 
