@@ -4,6 +4,8 @@ const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const security_1 = require("../middleware/security");
+const istTime_1 = require("../utils/istTime");
+const taskStatus_1 = require("../utils/taskStatus");
 const router = (0, express_1.Router)();
 // GET /api/v1/dashboard/workspace (Unified Employee "My Workspace" hub)
 router.get('/workspace', auth_1.authenticateToken, async (req, res) => {
@@ -11,7 +13,7 @@ router.get('/workspace', auth_1.authenticateToken, async (req, res) => {
         const userId = req.user?.id || '';
         const userEmail = req.user?.email || '';
         const userName = req.user?.name || '';
-        const today = new Date().toISOString().split('T')[0];
+        const today = (0, istTime_1.getIstDateString)();
         // 1. Today's attendance
         const todayAttendance = await db_1.prisma.attendanceRecord.findFirst({
             where: {
@@ -106,32 +108,50 @@ router.get('/workspace', auth_1.authenticateToken, async (req, res) => {
     }
 });
 // GET /api/v1/dashboard/executive (Executive & C-Suite summary telemetry - Role Guarded)
-router.get('/executive', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
+router.get('/executive', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'CFO', 'Project Manager', 'HR Manager']), async (req, res) => {
     try {
-        const today = new Date().toISOString().split('T')[0];
-        const [totalEmployees, pendingOnboarding, pendingOfferLetters, totalProjects, activeTasks, todayAttendance, pendingLeaves, pendingExpenses] = await Promise.all([
+        const today = (0, istTime_1.getIstDateString)();
+        const [totalEmployees, pendingOnboarding, pendingOfferLetters, totalProjects, allTasks, todayAttendance, pendingLeaves, pendingExpenses, invoices, expenses] = await Promise.all([
             db_1.prisma.employee.count({ where: { status: 'Active' } }),
-            db_1.prisma.employee.count({ where: { approvalStatus: 'Pending Approval' } }),
+            db_1.prisma.employee.count({ where: { approvalStatus: { in: ['Pending Approval', 'Pending Director Approval'] } } }),
             db_1.prisma.offerLetter.count({ where: { status: 'Pending Approval' } }),
             db_1.prisma.project.count({ where: { status: { in: ['Active', 'Planning'] } } }),
-            db_1.prisma.task.count({ where: { status: { notIn: ['Completed', 'Rejected'] } } }),
+            db_1.prisma.task.findMany({ select: { status: true, loggedHours: true } }),
             db_1.prisma.attendanceRecord.findMany({ where: { date: today } }),
             db_1.prisma.leaveRequest.count({ where: { status: 'Pending' } }),
-            db_1.prisma.expense.count({ where: { status: 'Pending' } })
+            db_1.prisma.expense.count({ where: { status: 'Pending' } }),
+            db_1.prisma.invoice.findMany({ select: { status: true, totalAmount: true, amount: true, paidAmount: true, taxAmount: true } }),
+            db_1.prisma.expense.findMany({ select: { amount: true } })
         ]);
-        const presentCount = todayAttendance.filter(r => r.status === 'Present').length;
-        const lateCount = todayAttendance.filter(r => r.isLate).length;
+        const activeTasks = allTasks.filter(t => !['Completed', 'Approved', 'Cancelled'].includes((0, taskStatus_1.normalizeTaskStatus)(t.status))).length;
+        const totalLoggedHours = Math.round(allTasks.reduce((sum, t) => sum + Number(t.loggedHours || 0), 0) * 100) / 100;
+        const presentCount = todayAttendance.filter(r => ['Present', 'Late', 'Half Day'].includes(r.status)).length;
+        const lateCount = todayAttendance.filter(r => r.isLate || r.status === 'Late').length;
+        const totalInvoiced = invoices.reduce((s, inv) => s + Number(inv.totalAmount || inv.amount || 0), 0);
+        const collectedRevenue = invoices.reduce((s, inv) => {
+            const total = Number(inv.totalAmount || inv.amount || 0);
+            const paid = Number(inv.paidAmount || (inv.status === 'Paid' ? total : 0));
+            return s + paid;
+        }, 0);
+        const outstandingReceivables = Math.max(0, Math.round((totalInvoiced - collectedRevenue) * 100) / 100);
+        const totalExpensesAmount = Math.round(expenses.reduce((s, e) => s + Number(e.amount || 0), 0) * 100) / 100;
         res.json({
             summary: {
+                dateIst: today,
                 totalEmployees,
                 pendingOnboarding,
                 pendingOfferLetters,
                 totalProjects,
                 activeTasks,
+                totalLoggedHours,
                 presentToday: presentCount,
                 lateToday: lateCount,
                 pendingLeaves,
-                pendingExpenses
+                pendingExpenses,
+                totalInvoiced,
+                collectedRevenue,
+                outstandingReceivables,
+                totalExpensesAmount
             }
         });
     }

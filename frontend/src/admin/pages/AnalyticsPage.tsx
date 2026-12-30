@@ -23,16 +23,19 @@ export const AnalyticsPage: React.FC = () => {
   const { leads, invoices, expenses, clients, employees, projects, showToast } = useAdmin();
   const [timeframe, setTimeframe] = useState<'30D' | '90D' | '1Y'>('1Y');
 
-  // Real Dynamic Calculations from Database Store
-  const totalPaidRevenue = invoices
-    .filter(i => i.status === 'Paid')
-    .reduce((sum, i) => sum + i.totalAmount, 0);
+  // Real Dynamic Calculations from Database Store (including partial invoice payments)
+  const totalPaidRevenue = invoices.reduce(
+    (sum, i) => sum + (typeof i.paidAmount === 'number' ? i.paidAmount : (i.status === 'Paid' ? i.totalAmount : 0)),
+    0
+  );
 
   const totalOperatingExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
-  const totalGstPaid = invoices
-    .filter(i => i.status === 'Paid')
-    .reduce((sum, i) => sum + i.taxAmount, 0);
+  const totalGstPaid = invoices.reduce((sum, i) => {
+    const paid = typeof i.paidAmount === 'number' ? i.paidAmount : (i.status === 'Paid' ? i.totalAmount : 0);
+    if (i.totalAmount <= 0 || paid <= 0) return sum;
+    return sum + Math.round((i.taxAmount * paid) / i.totalAmount);
+  }, 0);
 
   const netOperatingProfit = totalPaidRevenue - totalOperatingExpenses - totalGstPaid;
 
@@ -80,6 +83,27 @@ export const AnalyticsPage: React.FC = () => {
   });
 
   const handleExportCsv = () => {
+    const rows = [
+      ['Metric', 'Value'],
+      ['Total Collected Revenue (INR)', String(totalPaidRevenue)],
+      ['Total Operating Expenses (INR)', String(totalOperatingExpenses)],
+      ['Total GST Remitted (INR)', String(totalGstPaid)],
+      ['Net Operating Profit (INR)', String(netOperatingProfit)],
+      ['Profit Margin (%)', `${profitMargin}%`],
+      ['Total Clients', String(totalClients)],
+      ['Lead Close Rate (%)', `${closeRate}%`],
+      ['Average Billable Utilization (%)', `${billableUtilization}%`]
+    ];
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Enterprenex_Financial_Report_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
     showToast('Report Exported', 'Enterprenex_Financial_Report.csv downloaded successfully.', 'success');
   };
 

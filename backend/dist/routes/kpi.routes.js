@@ -77,6 +77,35 @@ router.put('/:employeeId/metric', auth_1.authenticateToken, (0, auth_1.requireRo
         res.status(500).json({ error: error.message });
     }
 });
+// POST /api/kpi (Create or initialize an Employee KPI Scorecard)
+router.post('/', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'Project Manager', 'HR Manager']), async (req, res) => {
+    try {
+        const { employeeId, employeeName, department = 'Engineering', period = 'Q4 2026', roleTemplate, metrics = [], overallScore = 90 } = req.body;
+        if (!employeeId || !employeeName) {
+            res.status(400).json({ error: 'employeeId and employeeName are required.' });
+            return;
+        }
+        const created = await db_1.prisma.kpiScorecard.create({
+            data: {
+                employeeId,
+                employeeName,
+                department,
+                period,
+                roleTemplate: roleTemplate || null,
+                overallScore: Number(overallScore) || 90,
+                finalKpiScore: Number(overallScore) || 90,
+                metricsJson: JSON.stringify(Array.isArray(metrics) ? metrics : [])
+            }
+        });
+        res.status(201).json({
+            message: `KPI scorecard created for ${employeeName}.`,
+            kpi: { ...created, metrics: Array.isArray(metrics) ? metrics : [] }
+        });
+    }
+    catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
 // GET /api/okrs
 router.get('/okrs', auth_1.authenticateToken, async (req, res) => {
     try {
@@ -86,6 +115,41 @@ router.get('/okrs', auth_1.authenticateToken, async (req, res) => {
             keyResults: JSON.parse(o.keyResultsJson)
         }));
         res.json({ okrs: formatted });
+    }
+    catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+// POST /api/kpi/okrs (Create a company or departmental OKR)
+router.post('/okrs', auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'Project Manager']), async (req, res) => {
+    try {
+        const { title, objectiveTitle, department = 'Engineering', quarter = 'Q4 2026', ownerName, keyResults = [] } = req.body;
+        const resolvedTitle = (title || objectiveTitle || '').trim();
+        if (!resolvedTitle) {
+            res.status(400).json({ error: 'OKR objective title is required.' });
+            return;
+        }
+        const krList = Array.isArray(keyResults) ? keyResults : [];
+        const avgProgress = krList.length > 0
+            ? Math.round(krList.reduce((sum, kr) => sum + Number(kr.progressPercent || 0), 0) / krList.length)
+            : 0;
+        const created = await db_1.prisma.objectiveKeyResult.create({
+            data: {
+                title: resolvedTitle,
+                objectiveTitle: objectiveTitle || resolvedTitle,
+                department,
+                quarter,
+                period: quarter,
+                ownerName: ownerName || req.user?.name || 'Managing Director',
+                progress: avgProgress,
+                progressPercent: avgProgress,
+                keyResultsJson: JSON.stringify(krList)
+            }
+        });
+        res.status(201).json({
+            message: `OKR "${resolvedTitle}" created.`,
+            okr: { ...created, keyResults: krList }
+        });
     }
     catch (error) {
         res.status(500).json({ error: error.message });

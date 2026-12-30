@@ -195,7 +195,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const isOnline = await api.checkBackendHealth();
         if (!isOnline) return;
 
-        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes, invRes] = await Promise.allSettled([
+        const [tRes, eRes, aRes, kRes, oRes, lRes, offRes, notifRes, pRes, annRes, tktRes, meetRes, expRes, leadRes, docRes, invRes, auditRes] = await Promise.allSettled([
           api.getTasks(),
           api.getEmployees(),
           api.getAttendance(),
@@ -211,7 +211,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           api.getExpenses(),
           api.getLeads(),
           api.getDocuments(),
-          api.getInvoices()
+          api.getInvoices(),
+          api.getAuditLogs()
         ]);
 
         if (tRes.status === 'fulfilled' && tRes.value.tasks?.length > 0) {
@@ -377,6 +378,20 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         if (invRes.status === 'fulfilled' && Array.isArray(invRes.value?.invoices) && invRes.value.invoices.length > 0) {
           setInvoices(invRes.value.invoices);
+        }
+        if (auditRes.status === 'fulfilled' && Array.isArray(auditRes.value?.logs) && auditRes.value.logs.length > 0) {
+          const mappedLogs: AuditLog[] = auditRes.value.logs.map((l: any) => ({
+            id: l.id,
+            userId: l.userId || currentUser?.id || 'system',
+            userName: l.actor || 'System',
+            userRole: l.userRole || 'Super Admin',
+            action: l.action,
+            module: l.category || 'Security',
+            details: l.details,
+            ipAddress: l.ipAddress || '127.0.0.1',
+            timestamp: l.timestamp ? new Date(l.timestamp).toLocaleString() : 'Just now'
+          }));
+          setAuditLogs(mappedLogs);
         }
       } catch (err) {
         console.warn('Backend live sync fallback to local cache:', err);

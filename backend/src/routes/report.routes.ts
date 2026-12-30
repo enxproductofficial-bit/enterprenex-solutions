@@ -2,26 +2,29 @@ import { Router, Response } from 'express';
 import { prisma } from '../db';
 import { authenticateToken, requireRole, AuthRequest } from '../middleware/auth';
 import { enforceAdminIp } from '../middleware/security';
+import { getIstDateString } from '../utils/istTime';
 import { normalizeTaskStatus } from '../utils/taskStatus';
 
 const router = Router();
 
 // GET /api/v1/reports/workforce-summary (Executive & HR Only)
-router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(['Super Admin', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(['Super Admin', 'Director', 'Managing Director', 'CFO', 'Project Manager', 'HR Manager']), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const today = new Date();
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(today.getDate() - 30);
-    const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split('T')[0];
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = getIstDateString();
+    const thirtyDaysAgoDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgoStr = getIstDateString(thirtyDaysAgoDate);
 
-    // Employees metrics
+    // Employees, offers, tasks, invoices & time-sessions metrics derived straight from DB
     const [
       totalEmployees,
       pendingOnboarding,
       employeesList,
       offerLettersList,
-      tasksList
+      tasksList,
+      invoicesList,
+      timeSessionsList,
+      openTicketsCount,
+      pendingLeavesCount
     ] = await Promise.all([
       prisma.employee.count(),
       prisma.employee.count({
@@ -65,7 +68,23 @@ router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(
           loggedHours: true,
           estimatedHours: true
         }
-      })
+      }),
+      prisma.invoice.findMany({
+        select: {
+          status: true,
+          totalAmount: true,
+          amount: true,
+          paidAmount: true,
+          taxAmount: true
+        }
+      }),
+      prisma.taskTimeSession.findMany({
+        select: {
+          verifiedActiveMinutes: true
+        }
+      }),
+      prisma.supportTicket.count({ where: { status: { in: ['Open', 'In Progress'] } } }),
+      prisma.leaveRequest.count({ where: { status: 'Pending' } })
     ]);
 
     const newlyJoinedEmployees = employeesList.filter(e => {
@@ -93,9 +112,19 @@ router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(
       return !isComplete && t.dueDate && t.dueDate < todayStr;
     }).length;
 
+    const activeEmployees = employeesList.filter(e => e.status === 'Active').length;
+    const totalInvoiceValue = Math.round(invoicesList.reduce((s, inv) => s + Number(inv.totalAmount || inv.amount || 0), 0) * 100) / 100;
+    const collectedRevenue = Math.round(invoicesList.reduce((s, inv) => {
+      const total = Number(inv.totalAmount || inv.amount || 0);
+      return s + Number(inv.paidAmount || (inv.status === 'Paid' ? total : 0));
+    }, 0) * 100) / 100;
+    const totalVerifiedHours = Math.round((timeSessionsList.reduce((s, ts) => s + Number(ts.verifiedActiveMinutes || 0), 0) / 60) * 100) / 100;
+
     res.json({
       summary: {
+        dateIst: todayStr,
         totalEmployees,
+        activeEmployees,
         newlyJoinedEmployees,
         pendingOnboarding,
         totalOffers,
@@ -108,7 +137,13 @@ router.get('/workforce-summary', enforceAdminIp, authenticateToken, requireRole(
         inProgressTasks,
         underReviewTasks,
         completedTasks,
-        overdueTasks
+        overdueTasks,
+        totalInvoiceValue,
+        collectedRevenue,
+        outstandingReceivables: Math.max(0, Math.round((totalInvoiceValue - collectedRevenue) * 100) / 100),
+        totalVerifiedHours,
+        openTicketsCount,
+        pendingLeavesCount
       }
     });
   } catch (err: any) {
@@ -174,7 +209,7 @@ router.get('/employee-performance', authenticateToken, async (req: AuthRequest, 
       })
     ]);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getIstDateString();
 
     const performanceData = employees.map(emp => {
       const empTasks = allTasks.filter(t => {

@@ -299,6 +299,13 @@ class ApiClient {
     return this.request<{ kpis: any[] }>('/kpi');
   }
 
+  async createKpi(data: any) {
+    return this.request<{ message: string; kpi: any }>('/kpi', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
   async updateKpiMetric(employeeId: string, metricId: string, actual: string, score: number) {
     return this.request(`/kpi/${employeeId}/metric`, {
       method: 'PUT',
@@ -308,6 +315,13 @@ class ApiClient {
 
   async getOkrs() {
     return this.request<{ okrs: any[] }>('/kpi/okrs');
+  }
+
+  async createOkr(data: any) {
+    return this.request<{ message: string; okr: any }>('/kpi/okrs', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
   }
 
   async updateOkrProgress(okrId: string, krId: string, current: string, progressPercent: number) {
@@ -860,6 +874,12 @@ class ApiClient {
     return this.request<{ message: string }>(`/invoices/${id}`, {
       method: 'DELETE'
     });
+  }
+
+  // 22. Security Audit Logs
+  async getAuditLogs(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request<{ logs: any[] }>(`/audit-logs${qs ? `?${qs}` : ''}`);
   }
 
   // Health check

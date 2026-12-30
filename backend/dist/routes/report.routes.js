@@ -4,18 +4,17 @@ const express_1 = require("express");
 const db_1 = require("../db");
 const auth_1 = require("../middleware/auth");
 const security_1 = require("../middleware/security");
+const istTime_1 = require("../utils/istTime");
 const taskStatus_1 = require("../utils/taskStatus");
 const router = (0, express_1.Router)();
 // GET /api/v1/reports/workforce-summary (Executive & HR Only)
-router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Project Manager', 'HR Manager']), async (req, res) => {
+router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateToken, (0, auth_1.requireRole)(['Super Admin', 'Director', 'Managing Director', 'CFO', 'Project Manager', 'HR Manager']), async (req, res) => {
     try {
-        const today = new Date();
-        const thirtyDaysAgo = new Date();
-        thirtyDaysAgo.setDate(today.getDate() - 30);
-        const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split('T')[0];
-        const todayStr = today.toISOString().split('T')[0];
-        // Employees metrics
-        const [totalEmployees, pendingOnboarding, employeesList, offerLettersList, tasksList] = await Promise.all([
+        const todayStr = (0, istTime_1.getIstDateString)();
+        const thirtyDaysAgoDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const thirtyDaysAgoStr = (0, istTime_1.getIstDateString)(thirtyDaysAgoDate);
+        // Employees, offers, tasks, invoices & time-sessions metrics derived straight from DB
+        const [totalEmployees, pendingOnboarding, employeesList, offerLettersList, tasksList, invoicesList, timeSessionsList, openTicketsCount, pendingLeavesCount] = await Promise.all([
             db_1.prisma.employee.count(),
             db_1.prisma.employee.count({
                 where: {
@@ -58,7 +57,23 @@ router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateT
                     loggedHours: true,
                     estimatedHours: true
                 }
-            })
+            }),
+            db_1.prisma.invoice.findMany({
+                select: {
+                    status: true,
+                    totalAmount: true,
+                    amount: true,
+                    paidAmount: true,
+                    taxAmount: true
+                }
+            }),
+            db_1.prisma.taskTimeSession.findMany({
+                select: {
+                    verifiedActiveMinutes: true
+                }
+            }),
+            db_1.prisma.supportTicket.count({ where: { status: { in: ['Open', 'In Progress'] } } }),
+            db_1.prisma.leaveRequest.count({ where: { status: 'Pending' } })
         ]);
         const newlyJoinedEmployees = employeesList.filter(e => {
             if (e.joinDate && e.joinDate >= thirtyDaysAgoStr)
@@ -83,9 +98,18 @@ router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateT
             const isComplete = ['Approved', 'Completed', 'Cancelled'].includes(t.status);
             return !isComplete && t.dueDate && t.dueDate < todayStr;
         }).length;
+        const activeEmployees = employeesList.filter(e => e.status === 'Active').length;
+        const totalInvoiceValue = Math.round(invoicesList.reduce((s, inv) => s + Number(inv.totalAmount || inv.amount || 0), 0) * 100) / 100;
+        const collectedRevenue = Math.round(invoicesList.reduce((s, inv) => {
+            const total = Number(inv.totalAmount || inv.amount || 0);
+            return s + Number(inv.paidAmount || (inv.status === 'Paid' ? total : 0));
+        }, 0) * 100) / 100;
+        const totalVerifiedHours = Math.round((timeSessionsList.reduce((s, ts) => s + Number(ts.verifiedActiveMinutes || 0), 0) / 60) * 100) / 100;
         res.json({
             summary: {
+                dateIst: todayStr,
                 totalEmployees,
+                activeEmployees,
                 newlyJoinedEmployees,
                 pendingOnboarding,
                 totalOffers,
@@ -98,7 +122,13 @@ router.get('/workforce-summary', security_1.enforceAdminIp, auth_1.authenticateT
                 inProgressTasks,
                 underReviewTasks,
                 completedTasks,
-                overdueTasks
+                overdueTasks,
+                totalInvoiceValue,
+                collectedRevenue,
+                outstandingReceivables: Math.max(0, Math.round((totalInvoiceValue - collectedRevenue) * 100) / 100),
+                totalVerifiedHours,
+                openTicketsCount,
+                pendingLeavesCount
             }
         });
     }
@@ -161,7 +191,7 @@ router.get('/employee-performance', auth_1.authenticateToken, async (req, res) =
                 }
             })
         ]);
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = (0, istTime_1.getIstDateString)();
         const performanceData = employees.map(emp => {
             const empTasks = allTasks.filter(t => {
                 const assigned = (t.assignedTo || '').toLowerCase();
