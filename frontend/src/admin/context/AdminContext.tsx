@@ -1305,10 +1305,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
   };
 
-  const logTaskTime = (taskId: string, hours: number) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, loggedHours: t.loggedHours + hours } : t));
-    api.logTaskTime(taskId, hours).catch(() => {});
-    showToast('Time Logged', `Logged +${hours} hours on task.`, 'success');
+  const logTaskTime = (taskId: string, hours: number, skipApi = false) => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, loggedHours: Math.round((t.loggedHours + hours) * 100) / 100 } : t));
+    if (!skipApi) {
+      api.logTaskTime(taskId, hours).catch(() => {});
+      showToast('Time Logged', `Logged +${hours} hours on task.`, 'success');
+    }
   };
 
   const submitTaskForReview = (taskId: string, notes?: string) => {

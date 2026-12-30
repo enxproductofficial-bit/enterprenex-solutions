@@ -246,6 +246,41 @@ class ApiClient {
     return this.request<{ sessions: any[]; summary: any }>(`/tasks/timesheets${qs ? `?${qs}` : ''}`);
   }
 
+  async startStopwatch(taskId: string) {
+    return this.request<{ message: string; sessionId: string; startedAt: string; resumed?: boolean }>(
+      `/tasks/${taskId}/stopwatch/start`,
+      { method: 'POST' }
+    );
+  }
+
+  async heartbeatStopwatch(
+    taskId: string,
+    payload: { sessionId: string; isTabActive: boolean; userActiveRecent: boolean; isIdle?: boolean }
+  ) {
+    return this.request<{
+      success: boolean;
+      verifiedActiveMinutes: number;
+      idleMinutes: number;
+      isTamperFlagged: boolean;
+    }>(`/tasks/${taskId}/stopwatch/heartbeat`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async stopStopwatch(taskId: string, sessionId: string, activityNote?: string) {
+    return this.request<{
+      message: string;
+      hoursAdded: number;
+      totalLoggedHours: number;
+      verifiedActiveMinutes: number;
+      task?: any;
+    }>(`/tasks/${taskId}/stopwatch/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, activityNote })
+    });
+  }
+
   async reviewTask(taskId: string, action: 'submit' | 'approve' | 'rework', notes?: string) {
     if (action === 'submit') {
       return this.request(`/tasks/${taskId}/submit`, {

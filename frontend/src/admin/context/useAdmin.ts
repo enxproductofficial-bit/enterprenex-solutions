@@ -126,7 +126,7 @@ export interface AdminContextType {
   reviewTask: (taskId: string, decision: 'Approved' | 'Revision Required', notes?: string) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   addTaskComment: (taskId: string, text: string) => void;
-  logTaskTime: (taskId: string, hours: number) => void;
+  logTaskTime: (taskId: string, hours: number, skipApi?: boolean) => void;
   deleteTask: (id: string) => void;
 
   // EWMS Performance, Skills & OKR actions

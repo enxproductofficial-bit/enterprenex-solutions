@@ -51,6 +51,73 @@ router.get('/', auth_1.authenticateToken, async (req, res) => {
         res.status(500).json({ error: error.message });
     }
 });
+// GET /api/tasks/timesheets (Role-scoped time session audit log for employees & leadership)
+router.get('/timesheets', auth_1.authenticateToken, async (req, res) => {
+    try {
+        const isLeadership = isTaskLeadership(req.user);
+        const { employee, taskId } = req.query;
+        const where = {};
+        if (taskId)
+            where.taskId = taskId;
+        if (!isLeadership) {
+            const orFilters = [];
+            if (req.user?.name)
+                orFilters.push({ employeeName: { contains: req.user.name, mode: 'insensitive' } });
+            if (req.user?.employeeId)
+                orFilters.push({ employeeName: { contains: req.user.employeeId, mode: 'insensitive' } });
+            where.OR = orFilters.length > 0 ? orFilters : [{ id: '__none__' }];
+        }
+        else if (employee) {
+            where.employeeName = { contains: employee, mode: 'insensitive' };
+        }
+        const sessions = await db_1.prisma.taskTimeSession.findMany({
+            where,
+            orderBy: { startedAt: 'desc' },
+            take: 200
+        });
+        const taskIds = Array.from(new Set(sessions.map(s => s.taskId).filter(Boolean)));
+        const relatedTasks = taskIds.length > 0
+            ? await db_1.prisma.task.findMany({
+                where: { id: { in: taskIds } },
+                select: {
+                    id: true,
+                    title: true,
+                    projectName: true,
+                    assignedTo: true,
+                    department: true,
+                    status: true,
+                    loggedHours: true
+                }
+            })
+            : [];
+        const taskMap = new Map(relatedTasks.map(t => [t.id, t]));
+        const enrichedSessions = sessions.map(s => ({
+            ...s,
+            task: taskMap.get(s.taskId) || null
+        }));
+        const summary = sessions.reduce((acc, s) => {
+            acc.totalSessions += 1;
+            acc.totalVerifiedMinutes += s.verifiedActiveMinutes;
+            acc.totalIdleMinutes += s.idleMinutes;
+            acc.totalDurationMinutes += s.durationMinutes;
+            if (s.isTamperFlagged)
+                acc.tamperFlaggedCount += 1;
+            return acc;
+        }, {
+            totalSessions: 0,
+            totalVerifiedMinutes: 0,
+            totalIdleMinutes: 0,
+            totalDurationMinutes: 0,
+            totalVerifiedHours: 0,
+            tamperFlaggedCount: 0
+        });
+        summary.totalVerifiedHours = Math.round((summary.totalVerifiedMinutes / 60) * 100) / 100;
+        res.json({ sessions: enrichedSessions, summary });
+    }
+    catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
 // POST /api/tasks (Create task - HR or Director Assignment)
 router.post('/', auth_1.authenticateToken, async (req, res) => {
     try {
@@ -278,47 +345,68 @@ router.post('/:id/stopwatch/start', auth_1.authenticateToken, async (req, res) =
             res.status(404).json({ error: 'Task not found.' });
             return;
         }
-        const user = req.user;
-        const isDirectorOrManager = user?.role === 'Super Admin' ||
-            user?.role === 'Director' ||
-            user?.role === 'Project Manager' ||
-            user?.role === 'HR Manager';
-        const isAssignee = (user?.employeeId && task.assignedTo.includes(user.employeeId)) ||
-            (user?.name && task.assignedTo.toLowerCase().includes(user.name.toLowerCase())) ||
-            (user?.email && task.assignedTo.toLowerCase().includes(user.email.toLowerCase()));
-        if (!isDirectorOrManager && !isAssignee) {
-            res.status(403).json({ error: 'Access forbidden: You can only submit deliverables for tasks assigned to you.' });
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only start timers for tasks assigned to you.' });
             return;
         }
+        const employeeName = req.user?.name || task.assignedTo || 'Staff Member';
+        // Reuse existing open session for the same task & employee to avoid duplicate running timers
+        const existingOpen = await db_1.prisma.taskTimeSession.findFirst({
+            where: {
+                taskId: id,
+                employeeName,
+                endedAt: null
+            },
+            orderBy: { startedAt: 'desc' }
+        });
+        if (existingOpen) {
+            res.json({
+                message: 'Resumed existing active stopwatch session.',
+                sessionId: existingOpen.id,
+                startedAt: existingOpen.startedAt,
+                resumed: true
+            });
+            return;
+        }
+        const now = new Date();
         const session = await db_1.prisma.taskTimeSession.create({
             data: {
                 taskId: id,
-                employeeName: req.user?.name || task.assignedTo || 'Staff Member',
-                startedAt: new Date(),
-                lastHeartbeatAt: new Date(),
+                employeeName,
+                employeeRole: req.user?.role || null,
+                startedAt: now,
+                startTime: now.toISOString(),
+                lastHeartbeatAt: now,
+                durationSeconds: 0,
                 durationMinutes: 0,
                 verifiedActiveMinutes: 0,
                 idleMinutes: 0,
+                idleSeconds: 0,
                 heartbeatCount: 1,
                 isTamperFlagged: false,
-                activityNote: `Session initialized by ${req.user?.name || 'Staff'}`
+                isVerified: true,
+                status: 'Running',
+                clientIp: req.ip || null,
+                userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 200) : null,
+                activityNote: `Session initialized by ${employeeName}`
             }
         });
         res.status(201).json({
             message: 'Verified stopwatch session started.',
             sessionId: session.id,
-            startedAt: session.startedAt
+            startedAt: session.startedAt,
+            resumed: false
         });
     }
     catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
-// POST /api/tasks/:id/stopwatch/heartbeat (Periodic Liveness & Presence Heartbeat)
+// POST /api/tasks/:id/stopwatch/heartbeat (Server-Validated 60s Presence & Activity Heartbeat)
 router.post('/:id/stopwatch/heartbeat', auth_1.authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
-        const { sessionId, isTabActive, userActiveRecent } = req.body;
+        const { sessionId, isTabActive, userActiveRecent, isIdle } = req.body;
         if (!sessionId) {
             res.status(400).json({ error: 'sessionId is required for presence verification.' });
             return;
@@ -337,20 +425,62 @@ router.post('/:id/stopwatch/heartbeat', auth_1.authenticateToken, async (req, re
             res.status(404).json({ error: 'Stopwatch session not found.' });
             return;
         }
+        if (session.endedAt) {
+            res.status(400).json({ error: 'Stopwatch session is already closed.' });
+            return;
+        }
         const now = new Date();
-        const isActive = isTabActive !== false && userActiveRecent !== false;
+        const prevBeat = session.lastHeartbeatAt || session.startedAt;
+        const deltaSeconds = Math.max(0, Math.round((now.getTime() - prevBeat.getTime()) / 1000));
+        // Anti-tamper guard: reject rapid heartbeat replays (<10s server wall-clock delta)
+        if (deltaSeconds < 10) {
+            res.status(400).json({
+                error: 'Heartbeat rejected: minimum 10s server interval required between heartbeats.',
+                tamperBlocked: true,
+                deltaSeconds
+            });
+            return;
+        }
+        // Clamp single-interval credit to <= 2 minutes (120s) to prevent wake-from-sleep / stalled dump inflation
+        const stepMinutes = Math.max(1, Math.min(2, Math.round(deltaSeconds / 60)));
+        const stepIdleSeconds = Math.min(120, deltaSeconds);
+        const totalWallMinutes = Math.max(1, Math.ceil((now.getTime() - session.startedAt.getTime()) / 60000));
+        // Working in an IDE or another browser tab (isTabActive === false) MUST NOT be treated as idle.
+        // Only mark idle when explicit 120s in-app inactivity occurred (isIdle === true or userActiveRecent === false).
+        const activelyWorking = isIdle !== true && userActiveRecent !== false;
+        const currentTotalRecorded = session.verifiedActiveMinutes + session.idleMinutes;
+        const allowedStep = Math.max(0, Math.min(stepMinutes, totalWallMinutes + 1 - currentTotalRecorded));
+        const nextVerifiedActive = activelyWorking
+            ? session.verifiedActiveMinutes + allowedStep
+            : session.verifiedActiveMinutes;
+        const nextIdleMinutes = !activelyWorking
+            ? session.idleMinutes + allowedStep
+            : session.idleMinutes;
+        const nextIdleSeconds = !activelyWorking
+            ? session.idleSeconds + stepIdleSeconds
+            : session.idleSeconds;
         const updated = await db_1.prisma.taskTimeSession.update({
             where: { id: sessionId },
             data: {
                 lastHeartbeatAt: now,
                 heartbeatCount: session.heartbeatCount + 1,
-                verifiedActiveMinutes: isActive ? session.verifiedActiveMinutes + 1 : session.verifiedActiveMinutes,
-                idleMinutes: !isActive ? session.idleMinutes + 1 : session.idleMinutes,
-                isTamperFlagged: session.isTamperFlagged || (!isTabActive && session.idleMinutes > 15)
+                durationSeconds: Math.max(0, Math.round((now.getTime() - session.startedAt.getTime()) / 1000)),
+                durationMinutes: totalWallMinutes,
+                verifiedActiveMinutes: nextVerifiedActive,
+                idleMinutes: nextIdleMinutes,
+                idleSeconds: nextIdleSeconds,
+                status: activelyWorking ? 'Running' : 'Idle Paused',
+                isTamperFlagged: session.isTamperFlagged || deltaSeconds > 600,
+                isVerified: !(session.isTamperFlagged || deltaSeconds > 600),
+                activityNote: isTabActive === false
+                    ? `${session.activityNote || 'Working'} (External/IDE focus verified)`
+                    : session.activityNote
             }
         });
         res.json({
             success: true,
+            serverDeltaSeconds: deltaSeconds,
+            activelyWorking,
             verifiedActiveMinutes: updated.verifiedActiveMinutes,
             idleMinutes: updated.idleMinutes,
             isTamperFlagged: updated.isTamperFlagged
@@ -360,7 +490,7 @@ router.post('/:id/stopwatch/heartbeat', auth_1.authenticateToken, async (req, re
         res.status(500).json({ error: error.message });
     }
 });
-// POST /api/tasks/:id/stopwatch/stop (Stop Stopwatch Session & Commit Verified Hours)
+// POST /api/tasks/:id/stopwatch/stop (Stop Stopwatch Session & Commit Server-Validated Hours)
 router.post('/:id/stopwatch/stop', auth_1.authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
@@ -370,16 +500,8 @@ router.post('/:id/stopwatch/stop', auth_1.authenticateToken, async (req, res) =>
             res.status(404).json({ error: 'Task not found.' });
             return;
         }
-        const user = req.user;
-        const isDirectorOrManager = user?.role === 'Super Admin' ||
-            user?.role === 'Director' ||
-            user?.role === 'Project Manager' ||
-            user?.role === 'HR Manager';
-        const isAssignee = (user?.employeeId && task.assignedTo.includes(user.employeeId)) ||
-            (user?.name && task.assignedTo.toLowerCase().includes(user.name.toLowerCase())) ||
-            (user?.email && task.assignedTo.toLowerCase().includes(user.email.toLowerCase()));
-        if (!isDirectorOrManager && !isAssignee) {
-            res.status(403).json({ error: 'Access forbidden: You can only submit deliverables for tasks assigned to you.' });
+        if (!isTaskLeadership(req.user) && !isTaskAssignee(req.user, task.assignedTo)) {
+            res.status(403).json({ error: 'Access forbidden: You can only stop timers for tasks assigned to you.' });
             return;
         }
         if (!sessionId) {
@@ -387,20 +509,42 @@ router.post('/:id/stopwatch/stop', auth_1.authenticateToken, async (req, res) =>
             return;
         }
         const session = await db_1.prisma.taskTimeSession.findUnique({ where: { id: sessionId } });
-        if (!session) {
+        if (!session || session.taskId !== id) {
             res.status(404).json({ error: 'Session not found.' });
             return;
         }
+        if (session.endedAt) {
+            res.status(400).json({ error: 'Stopwatch session has already been stopped.' });
+            return;
+        }
         const endedAt = new Date();
-        const totalMinutes = Math.max(1, Math.round((endedAt.getTime() - session.startedAt.getTime()) / 60000));
-        const verifiedActiveMins = session.verifiedActiveMinutes > 0 ? session.verifiedActiveMinutes : totalMinutes;
+        const totalSeconds = Math.max(0, Math.round((endedAt.getTime() - session.startedAt.getTime()) / 1000));
+        const totalMinutes = Math.max(0, Math.round(totalSeconds / 60));
+        // Tail delta since last heartbeat (cap un-heartbeated tail at 2 minutes max)
+        const lastBeat = session.lastHeartbeatAt || session.startedAt;
+        const tailDeltaMinutes = Math.min(2, Math.max(0, Math.round((endedAt.getTime() - lastBeat.getTime()) / 60000)));
+        let verifiedActiveMins;
+        if (session.heartbeatCount > 1 || session.idleMinutes > 0 || session.verifiedActiveMinutes > 0) {
+            // Only credit heartbeat-verified active time + at most a 2-minute tail if currently Running
+            const runningTail = session.status === 'Idle Paused' ? 0 : tailDeltaMinutes;
+            verifiedActiveMins = Math.min(totalMinutes, session.verifiedActiveMinutes + runningTail);
+        }
+        else {
+            // Short session stopped before first 60s heartbeat: bounded by actual server wall-clock up to 2 mins
+            verifiedActiveMins = Math.min(totalMinutes, 2);
+        }
         const hoursEarned = Math.round((verifiedActiveMins / 60) * 100) / 100;
         const updatedTask = await db_1.prisma.$transaction(async (tx) => {
             await tx.taskTimeSession.update({
                 where: { id: sessionId },
                 data: {
                     endedAt,
+                    endTime: endedAt.toISOString(),
+                    durationSeconds: totalSeconds,
                     durationMinutes: totalMinutes,
+                    verifiedActiveMinutes: verifiedActiveMins,
+                    status: 'Completed',
+                    isVerified: !session.isTamperFlagged,
                     activityNote: activityNote || 'Completed sprint session'
                 }
             });
@@ -416,6 +560,8 @@ router.post('/:id/stopwatch/stop', auth_1.authenticateToken, async (req, res) =>
             hoursAdded: hoursEarned,
             totalLoggedHours: updatedTask.loggedHours,
             verifiedActiveMinutes: verifiedActiveMins,
+            idleMinutes: session.idleMinutes,
+            totalWallMinutes: totalMinutes,
             task: updatedTask
         });
     }

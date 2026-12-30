@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAdmin } from '../context/useAdmin';
+import { api } from '../api/client';
 import {
   Plus,
   Search,
@@ -103,15 +104,27 @@ export const TasksPage: React.FC = () => {
 
   // Anti-Tamper & Idle-Aware Stopwatch State
   const [isIdlePaused, setIsIdlePaused] = useState<boolean>(false);
+  const isIdlePausedRef = useRef<boolean>(false);
+  isIdlePausedRef.current = isIdlePaused;
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => localStorage.getItem('ewms_active_session_id'));
   const lastUserActivityRef = useRef<number>(Date.now());
 
-  // Track User Activity (Mouse, Keyboard, Click) to prevent unattended running (e.g. YouTube watching)
+  // Track user activity & focus restoration.
+  // Switching to an IDE (VS Code, terminal, docs) or another browser tab is NOT treated as idle!
   useEffect(() => {
     const markActivity = () => {
       lastUserActivityRef.current = Date.now();
-      if (isIdlePaused) {
+      if (isIdlePausedRef.current) {
         setIsIdlePaused(false);
+      }
+    };
+
+    const handleVisibilityOrFocusReturn = () => {
+      if (!document.hidden) {
+        lastUserActivityRef.current = Date.now();
+        if (isIdlePausedRef.current) {
+          setIsIdlePaused(false);
+        }
       }
     };
 
@@ -119,40 +132,34 @@ export const TasksPage: React.FC = () => {
     window.addEventListener('keydown', markActivity);
     window.addEventListener('click', markActivity);
     window.addEventListener('scroll', markActivity);
-
-    // Tab visibility listener: Automatically detect when employee leaves tab
-    const handleVisibilityChange = () => {
-      if (document.hidden && isTimerRunning) {
-        setIsIdlePaused(true);
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityOrFocusReturn);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocusReturn);
 
     return () => {
       window.removeEventListener('mousemove', markActivity);
       window.removeEventListener('keydown', markActivity);
       window.removeEventListener('click', markActivity);
       window.removeEventListener('scroll', markActivity);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityOrFocusReturn);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocusReturn);
     };
-  }, [isTimerRunning, isIdlePaused]);
+  }, []);
 
-  // Stopwatch ticking interval with idle cutoff (2 minutes of inactivity or tab hidden pauses active accumulation)
+  // Stopwatch ticking interval: pause after 120s inactivity ONLY when EWMS tab is visible and focused
   useEffect(() => {
     let interval: any = null;
     if (isTimerRunning && activeTimerTaskId) {
       interval = setInterval(() => {
         const now = Date.now();
-        const isTabHidden = document.hidden;
-        const isUserInactive = (now - lastUserActivityRef.current) > 120000; // 2 minutes without interaction
+        const isInEwmsTab = !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+        const isUserInactive = isInEwmsTab && (now - lastUserActivityRef.current) > 120000;
 
-        if (isTabHidden || isUserInactive) {
-          if (!isIdlePaused) setIsIdlePaused(true);
-          // Do NOT accumulate active sprint time while tab is hidden or user is inactive
+        if (isUserInactive) {
+          if (!isIdlePausedRef.current) setIsIdlePaused(true);
           return;
         }
 
-        if (isIdlePaused) setIsIdlePaused(false);
+        if (isIdlePausedRef.current) setIsIdlePaused(false);
 
         setTimerSeconds(prev => {
           const next = prev + 1;
@@ -164,31 +171,20 @@ export const TasksPage: React.FC = () => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isTimerRunning, activeTimerTaskId, isIdlePaused]);
+  }, [isTimerRunning, activeTimerTaskId]);
 
-  // Periodic Server Heartbeat (Every 60s) for verified presence telemetry
+  // Periodic Server Heartbeat (Every 60s) for server-validated presence telemetry
   useEffect(() => {
-    if (!isTimerRunning || !activeTimerTaskId) return;
+    if (!isTimerRunning || !activeTimerTaskId || !activeSessionId) return;
 
     const heartbeatInterval = setInterval(async () => {
-      const token = localStorage.getItem('ewms_token');
-      if (!token) return;
-
-      const isTabActive = !document.hidden;
-      const isUserRecent = (Date.now() - lastUserActivityRef.current) < 120000;
-
+      const isIdle = isIdlePausedRef.current;
       try {
-        await fetch(`/api/tasks/${activeTimerTaskId}/stopwatch/heartbeat`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            sessionId: activeSessionId || 'local-session',
-            isTabActive,
-            userActiveRecent: isUserRecent
-          })
+        await api.heartbeatStopwatch(activeTimerTaskId, {
+          sessionId: activeSessionId,
+          isTabActive: !document.hidden,
+          userActiveRecent: !isIdle,
+          isIdle
         });
       } catch {
         // Silent background fallback
@@ -207,11 +203,7 @@ export const TasksPage: React.FC = () => {
 
   const handleStartTimer = async (taskId: string) => {
     if (activeTimerTaskId && activeTimerTaskId !== taskId) {
-      const prevTask = tasks.find(t => t.id === activeTimerTaskId);
-      if (timerSeconds > 10 && prevTask) {
-        const hrs = Math.max(0.1, Math.round((timerSeconds / 3600) * 10) / 10);
-        logTaskTime(activeTimerTaskId, hrs);
-      }
+      await handleStopAndLogTimer(activeTimerTaskId);
     }
     setActiveTimerTaskId(taskId);
     setIsTimerRunning(true);
@@ -221,29 +213,22 @@ export const TasksPage: React.FC = () => {
     localStorage.setItem('ewms_active_timer_task_id', taskId);
     localStorage.setItem('ewms_active_timer_running', 'true');
 
-    // Register verified session on backend
-    const token = localStorage.getItem('ewms_token');
-    if (token) {
-      try {
-        const res = await fetch(`/api/tasks/${taskId}/stopwatch/start`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.sessionId) {
-          setActiveSessionId(data.sessionId);
-          localStorage.setItem('ewms_active_session_id', data.sessionId);
-        }
-      } catch {
-        // Fallback
+    // Register verified session on backend via unified API client
+    try {
+      const data = await api.startStopwatch(taskId);
+      if (data?.sessionId) {
+        setActiveSessionId(data.sessionId);
+        localStorage.setItem('ewms_active_session_id', data.sessionId);
       }
+    } catch {
+      // Fallback for offline local session
     }
 
     const task = tasks.find(t => t.id === taskId);
     if (task && (task.status === 'Backlog' || task.status === 'To Do' || task.status === 'Revision Required')) {
       updateTaskStatus(taskId, 'In Progress');
     }
-    showToast('Stopwatch Started', `Live task timer running for "${task?.title || 'Task'}". Anti-tamper idle tracking active.`, 'info');
+    showToast('Stopwatch Started', `Live task timer running for "${task?.title || 'Task'}". Switching to your IDE keeps tracking active.`, 'info');
   };
 
   const handlePauseTimer = () => {
@@ -255,30 +240,29 @@ export const TasksPage: React.FC = () => {
   const handleStopAndLogTimer = async (taskId: string) => {
     setIsTimerRunning(false);
     setIsIdlePaused(false);
-    const durationHours = Math.max(0.1, Math.round((timerSeconds / 3600) * 100) / 100);
+    const localHours = Math.max(0.1, Math.round((timerSeconds / 3600) * 100) / 100);
+    let loggedByServer = false;
 
-    // Call server to commit verified active hours
-    const token = localStorage.getItem('ewms_token');
-    if (token && activeSessionId) {
+    if (activeSessionId) {
       try {
-        await fetch(`/api/tasks/${taskId}/stopwatch/stop`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            sessionId: activeSessionId,
-            activityNote: `Sprint session logged (${formatStopwatch(timerSeconds)})`
-          })
-        });
+        const res = await api.stopStopwatch(
+          taskId,
+          activeSessionId,
+          `Sprint session logged (${formatStopwatch(timerSeconds)})`
+        );
+        const serverHours = typeof res?.hoursAdded === 'number' ? res.hoursAdded : localHours;
+        logTaskTime(taskId, serverHours, true);
+        showToast('Verified Time Logged', `Recorded +${serverHours} hrs (${res?.verifiedActiveMinutes ?? Math.round(serverHours * 60)} verified mins) to sprint task.`, 'success');
+        loggedByServer = true;
       } catch {
-        // Fallback to context
+        // Fall through to manual log if session expired or unreachable
       }
     }
 
-    logTaskTime(taskId, durationHours);
-    showToast('Verified Time Logged', `Recorded +${durationHours} hrs (${formatStopwatch(timerSeconds)}) verified active work to sprint task.`, 'success');
+    if (!loggedByServer) {
+      logTaskTime(taskId, localHours);
+      showToast('Verified Time Logged', `Recorded +${localHours} hrs (${formatStopwatch(timerSeconds)}) active work to sprint task.`, 'success');
+    }
 
     setActiveTimerTaskId(null);
     setTimerSeconds(0);
