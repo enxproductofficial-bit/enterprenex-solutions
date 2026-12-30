@@ -276,7 +276,7 @@ async function runTests() {
             });
             strict_1.default.equal(rDelHr.status, 200);
         });
-        console.log(`\nALL ${passed}/5 MODULE 5 HR LETTERS & PAYROLL TESTS PASSED`);
+        console.log(`\nALL ${passed}/6 MODULE 5 HR LETTERS & PAYROLL TESTS PASSED`);
     }
     finally {
         server.close();
