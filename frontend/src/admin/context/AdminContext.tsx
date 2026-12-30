@@ -79,7 +79,7 @@ const INITIAL_IP_SETTINGS: IpSecuritySettings = {
   ]
 };
 
-const STORAGE_KEY = 'enterprenex_ewms_fresh_v11';
+const STORAGE_KEY = 'enterprenex_ewms_fresh_v12';
 
 export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoaded, setIsLoaded] = useState(false);
@@ -279,7 +279,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setProjects(mappedProjects);
         }
-        if (annRes.status === 'fulfilled' && Array.isArray(annRes.value?.announcements) && annRes.value.announcements.length > 0) {
+        if (annRes.status === 'fulfilled' && Array.isArray(annRes.value?.announcements)) {
           const mappedAnnouncements: CommunityAnnouncement[] = annRes.value.announcements.map((a: any) => ({
             id: a.id,
             title: a.title,
@@ -297,7 +297,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setAnnouncements(mappedAnnouncements);
         }
-        if (tktRes.status === 'fulfilled' && Array.isArray(tktRes.value?.tickets) && tktRes.value.tickets.length > 0) {
+        if (tktRes.status === 'fulfilled' && Array.isArray(tktRes.value?.tickets)) {
           const mappedTickets: SupportTicket[] = tktRes.value.tickets.map((t: any) => ({
             id: t.id,
             ticketNumber: t.ticketNumber || `TKT-${t.id.slice(0, 6)}`,
@@ -320,7 +320,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setTickets(mappedTickets);
         }
-        if (meetRes.status === 'fulfilled' && Array.isArray(meetRes.value?.meetings) && meetRes.value.meetings.length > 0) {
+        if (meetRes.status === 'fulfilled' && Array.isArray(meetRes.value?.meetings)) {
           const mappedMeetings: CalendarMeeting[] = meetRes.value.meetings.map((m: any) => {
             const meetingDate = m.meetingTime ? m.meetingTime.split('T')[0] : new Date().toISOString().split('T')[0];
             const meetingTimeStr = m.meetingTime ? new Date(m.meetingTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '10:00 AM';
@@ -408,7 +408,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setAuditLogs(mappedLogs);
         }
-        if (cltRes.status === 'fulfilled' && Array.isArray(cltRes.value?.clients) && cltRes.value.clients.length > 0) {
+        if (cltRes.status === 'fulfilled' && Array.isArray(cltRes.value?.clients)) {
           setClients(cltRes.value.clients);
         }
         if (svcRes.status === 'fulfilled' && Array.isArray(svcRes.value?.services) && svcRes.value.services.length > 0) {
